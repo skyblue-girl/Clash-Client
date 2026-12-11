@@ -1,0 +1,47 @@
+# Build a loopback-preserving Clash iOS app (unsigned IPA) on a GitHub macOS runner.
+# Place at .github/workflows/build-ios.yml in the fork of ProjectClash/Clash-Client.
+# Base: client eb1a375 (iOS 1.0.20 build 243), kernel/adapter pinned in Dependencies.lock.json.
+# Bundle base com.feng.clash keeps it distinct from the official App Store app.
+name: Build Clash iOS (keep loopback, unsigned)
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/build-ios.yml]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 27
+        run: sudo xcode-select -s /Applications/Xcode_27.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Bootstrap SDK from pinned kernel source
+        run: |
+          python3 -m venv .build/python-env
+          source .build/python-env/bin/activate
+          python3 -m pip install PyYAML
+          python3 scripts/bootstrap.py
+      - name: Configure project (own bundle base, no team)
+        run: |
+          source .build/python-env/bin/activate
+          python3 scripts/configure.py --bundle-base com.feng.clash
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild -project apple/ClashClient/ClashClient.xcodeproj \
+            -scheme ClashiOS -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "Clash.app" -type d | head -1)
+          echo "app: $APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -r Clash-loopback-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clash-loopback-unsigned-ipa
+          path: Clash-loopback-unsigned.ipa
