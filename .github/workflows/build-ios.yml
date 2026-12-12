@@ -22,9 +22,9 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Set up Go
-       uses: actions/setup-go@v5
-       with:
-         go-version: '1.26'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
       - name: Bootstrap SDK from pinned kernel source
         run: |
           python3 -m venv .build/python-env
@@ -48,6 +48,6 @@ jobs:
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -r Clash-loopback-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
-        with:
-          name: Clash-loopback-unsigned-ipa
-          path: Clash-loopback-unsigned.ipa
+      with:
+        name: Clash-loopback-unsigned-ipa
+        path: Clash-loopback-unsigned.ipa
