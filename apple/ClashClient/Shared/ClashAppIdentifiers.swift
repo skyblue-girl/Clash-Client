@@ -40,7 +40,11 @@ enum ClashAppIdentifiers {
     // team ID), so probe the likely candidates and keep the first one
     // whose container actually exists and is writable.
     static let appGroup: String = {
-        var candidates = ["group." + base]
+        // Prefer whatever app group the signing profile actually grants
+        // (read from embedded.mobileprovision), so nothing is hardcoded
+        // to a particular signer or team.
+        var candidates = provisionedAppGroups()
+        candidates.append("group." + base)
         if let team = teamID() {
             candidates.append("group." + base + "." + team)
         }
@@ -53,8 +57,24 @@ enum ClashAppIdentifiers {
                 return candidate
             }
         }
-        return candidates[0]
+        return candidates.first ?? ("group." + base)
     }()
+
+    private static func provisionedAppGroups() -> [String] {
+        guard let path = Bundle.main.path(
+                forResource: "embedded", ofType: "mobileprovision"),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8)),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: data.subdata(in: start.lowerBound..<end.upperBound),
+                  format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements[
+                  "com.apple.security.application-groups"] as? [String]
+        else { return [] }
+        return groups
+    }
 
     static var defaultsSuite: String {
         return appGroup
