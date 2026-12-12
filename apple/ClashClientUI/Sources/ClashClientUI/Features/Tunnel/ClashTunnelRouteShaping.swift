@@ -360,12 +360,23 @@ public enum ClashTunnelRouteShaping {
 
      
     private static func samePrefix(_ a: [UInt8], _ b: [UInt8], _ length: Int) -> Bool {
-        a.count == b.count && (0..<min(length, a.count * 8)).allSatisfy { (a[$0 / 8] ^ b[$0 / 8]) & UInt8(0x80 >> ($0 % 8)) == 0 }
+        guard a.count == b.count else { return false }
+        let bits: Int = min(length, a.count * 8)
+        for bit in 0..<bits {
+            let mask: UInt8 = UInt8(0x80 >> (bit % 8))
+            if (a[bit / 8] ^ b[bit / 8]) & mask != 0 { return false }
+        }
+        return true
     }
 
      
     private static func holdsTheZeroAddress(_ prefix: (bytes: [UInt8], length: Int)) -> Bool {
-        (0..<min(prefix.length, prefix.bytes.count * 8)).allSatisfy { prefix.bytes[$0 / 8] & UInt8(0x80 >> ($0 % 8)) == 0 }
+        let bits: Int = min(prefix.length, prefix.bytes.count * 8)
+        for bit in 0..<bits {
+            let mask: UInt8 = UInt8(0x80 >> (bit % 8))
+            if prefix.bytes[bit / 8] & mask != 0 { return false }
+        }
+        return true
     }
 
     private static func v4Length(_ mask: String) -> Int? {
