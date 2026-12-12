@@ -8,33 +8,55 @@ import Security
 // signed under a different bundle ID (e.g. com.feng.clash) still find
 // their app group container and packet tunnel extension.
 enum ClashAppIdentifiers {
-    static let base: String = {
-        var id = Bundle.main.bundleIdentifier ?? "com.feng.clash"
-        for suffix in [".extension", ".controls", ".share", ".widgets",
-                       ".core", ".packet-tunnel", ".tvextension"] {
-            if id.hasSuffix(suffix) {
-                id = String(id.dropLast(suffix.count))
-                break
-            }
+    // Sideloading tools may append the team ID to every bundle ID
+    // (SideStore/AltStore: com.feng.clash.TEAMID,
+    // com.feng.clash.extension.TEAMID), so split the running bundle ID
+    // into base + optional team suffix instead of assuming a plain ID.
+    private static let parsed: (base: String, teamSuffix: String) = {
+        let id = Bundle.main.bundleIdentifier ?? "com.feng.clash"
+        let parts = id.split(separator: ".").map(String.init)
+        let markers = ["extension", "controls", "share", "widgets",
+                       "core", "packet-tunnel", "tvextension"]
+        if let idx = parts.firstIndex(where: { markers.contains($0) }),
+           idx >= 2 {
+            let base = parts[..<idx].joined(separator: ".")
+            let suffix = parts[(idx + 1)...].joined(separator: ".")
+            return (base, suffix)
         }
-        return id
+        // Main app: a trailing all-caps team ID after a 3+ component ID.
+        if parts.count >= 4, let last = parts.last,
+           last.count == 10,
+           last.allSatisfy({ $0.isUppercase || $0.isNumber }) {
+            return (parts.dropLast().joined(separator: "."), last)
+        }
+        return (id, "")
     }()
 
-    static var appBundleID: String { base }
+    static var base: String { parsed.base }
 
-    static var macAppBundleID: String { base }
+    private static func withSuffix(_ name: String) -> String {
+        parsed.teamSuffix.isEmpty
+            ? base + "." + name
+            : base + "." + name + "." + parsed.teamSuffix
+    }
 
-    static var tvAppBundleID: String { base }
+    static var appBundleID: String {
+        parsed.teamSuffix.isEmpty ? base : base + "." + parsed.teamSuffix
+    }
 
-    static var packetTunnelExtensionBundleID: String { base + ".extension" }
+    static var macAppBundleID: String { appBundleID }
 
-    static var macPacketTunnelExtensionBundleID: String { base + ".packet-tunnel" }
+    static var tvAppBundleID: String { appBundleID }
 
-    static var controlsExtensionBundleID: String { base + ".controls" }
+    static var packetTunnelExtensionBundleID: String { withSuffix("extension") }
 
-    static var shareExtensionBundleID: String { base + ".share" }
+    static var macPacketTunnelExtensionBundleID: String { withSuffix("packet-tunnel") }
 
-    static var tvPacketTunnelExtensionBundleID: String { base + ".tvextension" }
+    static var controlsExtensionBundleID: String { withSuffix("controls") }
+
+    static var shareExtensionBundleID: String { withSuffix("share") }
+
+    static var tvPacketTunnelExtensionBundleID: String { withSuffix("tvextension") }
 
     // Sideloading tools may rewrite the app group (e.g. appending the
     // team ID), so probe the likely candidates and keep the first one
