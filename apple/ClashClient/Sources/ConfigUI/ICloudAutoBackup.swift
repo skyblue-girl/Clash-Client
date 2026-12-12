@@ -144,7 +144,9 @@ final class ICloudAutoBackup: ObservableObject {
             && strings("com.apple.developer.icloud-container-identifiers")
                 .contains(ClashAppIdentifiers.iCloudContainer)
         #else
-        return true
+        // Sideloaded builds have no iCloud entitlement; CKContainer init
+        // throws in that case, so keep CloudKit backup off on iOS.
+        return false
         #endif
     }
 
