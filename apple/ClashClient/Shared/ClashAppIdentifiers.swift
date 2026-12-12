@@ -1,82 +1,91 @@
 import Foundation
- 
- 
- 
- 
- 
- 
- 
- 
+#if canImport(Security)
+import Security
+#endif
 
+// Identifiers are derived from the running bundle ID instead of being
+// hardcoded to the upstream "org.example.clash", so sideloaded builds
+// signed under a different bundle ID (e.g. com.feng.clash) still find
+// their app group container and packet tunnel extension.
 enum ClashAppIdentifiers {
-     
-    static let base = "org.example.clash"
+    static let base: String = {
+        var id = Bundle.main.bundleIdentifier ?? "com.feng.clash"
+        for suffix in [".extension", ".controls", ".share", ".widgets",
+                       ".core", ".packet-tunnel", ".tvextension"] {
+            if id.hasSuffix(suffix) {
+                id = String(id.dropLast(suffix.count))
+                break
+            }
+        }
+        return id
+    }()
 
-     
-    static let appBundleID = "org.example.clash"
+    static var appBundleID: String { base }
 
-     
-    static let macAppBundleID = "org.example.clash"
+    static var macAppBundleID: String { base }
 
-     
-    static let tvAppBundleID = "org.example.clash"
+    static var tvAppBundleID: String { base }
 
-     
-    static let packetTunnelExtensionBundleID = "org.example.clash.extension"
+    static var packetTunnelExtensionBundleID: String { base + ".extension" }
 
-     
-    static let macPacketTunnelExtensionBundleID = "org.example.clash.packet-tunnel"
+    static var macPacketTunnelExtensionBundleID: String { base + ".packet-tunnel" }
 
-     
-    static let controlsExtensionBundleID = "org.example.clash.controls"
+    static var controlsExtensionBundleID: String { base + ".controls" }
 
-     
-    static let shareExtensionBundleID = "org.example.clash.share"
+    static var shareExtensionBundleID: String { base + ".share" }
 
-     
-    static let tvPacketTunnelExtensionBundleID = "org.example.clash.tvextension"
+    static var tvPacketTunnelExtensionBundleID: String { base + ".tvextension" }
 
-     
-     
-     
-     
-     
-     
-     
-     
-    static var appGroup: String {
+    // Sideloading tools may rewrite the app group (e.g. appending the
+    // team ID), so probe the likely candidates and keep the first one
+    // whose container actually exists and is writable.
+    static let appGroup: String = {
+        var candidates = ["group." + base]
+        if let team = teamID() {
+            candidates.append("group." + base + "." + team)
+        }
+        for candidate in candidates {
+            if let url = FileManager.default
+                .containerURL(forSecurityApplicationGroupIdentifier: candidate),
+               (try? FileManager.default.createDirectory(
+                   at: url, withIntermediateDirectories: true)) != nil,
+               FileManager.default.isWritableFile(atPath: url.path) {
+                return candidate
+            }
+        }
+        return candidates[0]
+    }()
 
-
-        return "group.org.example.clash"
-    }
-
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
     static var defaultsSuite: String {
-
-
         return appGroup
     }
 
+    static var iCloudContainer: String { "iCloud." + base }
 
+    static var backgroundRefreshTask: String { base + ".refresh" }
 
-     
-    static let iCloudContainer = "iCloud.org.example.clash"
-
-     
-    static let backgroundRefreshTask = "org.example.clash.refresh"
-
-     
     static let keychainService = "org.example.clash.credentials"
+
+    private static func teamID() -> String? {
+        #if canImport(Security)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: "clash.teamid.probe",
+            kSecAttrService as String: "clash.teamid.probe",
+            kSecReturnAttributes as String: true,
+        ]
+        var result: CFTypeRef?
+        var status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query as CFDictionary, &result)
+        }
+        guard status == errSecSuccess,
+              let attrs = result as? [String: Any],
+              let group = attrs[kSecAttrAccessGroup as String] as? String
+        else { return nil }
+        return group.components(separatedBy: ".").first
+        #else
+        return nil
+        #endif
+    }
 }
