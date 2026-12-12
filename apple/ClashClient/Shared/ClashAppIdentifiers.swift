@@ -15,18 +15,29 @@ enum ClashAppIdentifiers {
     private static let parsed: (base: String, teamSuffix: String) = {
         let id = Bundle.main.bundleIdentifier ?? "com.feng.clash"
         let parts = id.split(separator: ".").map(String.init)
+        func isTeam(_ part: String) -> Bool {
+            part.count == 10
+                && part.allSatisfy { $0.isUppercase || $0.isNumber }
+                && part.contains(where: { $0.isLetter })
+        }
         let markers = ["extension", "controls", "share", "widgets",
                        "core", "packet-tunnel", "tvextension"]
         if let idx = parts.firstIndex(where: { markers.contains($0) }),
            idx >= 2 {
-            let base = parts[..<idx].joined(separator: ".")
-            let suffix = parts[(idx + 1)...].joined(separator: ".")
-            return (base, suffix)
+            // SideStore: com.feng.clash.TEAMID.extension
+            // Others:    com.feng.clash.extension.TEAMID
+            let before = Array(parts[..<idx])
+            let after = Array(parts[(idx + 1)...])
+            if let last = before.last, isTeam(last), before.count >= 3 {
+                return (before.dropLast().joined(separator: "."), last)
+            }
+            if let first = after.first, isTeam(first) {
+                return (before.joined(separator: "."), first)
+            }
+            return (before.joined(separator: "."), "")
         }
-        // Main app: a trailing all-caps team ID after a 3+ component ID.
-        if parts.count >= 4, let last = parts.last,
-           last.count == 10,
-           last.allSatisfy({ $0.isUppercase || $0.isNumber }) {
+        // Main app: com.feng.clash.TEAMID
+        if parts.count >= 4, let last = parts.last, isTeam(last) {
             return (parts.dropLast().joined(separator: "."), last)
         }
         return (id, "")
@@ -37,7 +48,7 @@ enum ClashAppIdentifiers {
     private static func withSuffix(_ name: String) -> String {
         parsed.teamSuffix.isEmpty
             ? base + "." + name
-            : base + "." + name + "." + parsed.teamSuffix
+            : base + "." + parsed.teamSuffix + "." + name
     }
 
     static var appBundleID: String {
