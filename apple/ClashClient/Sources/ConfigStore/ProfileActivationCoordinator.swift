@@ -1918,7 +1918,7 @@ final class ProfileActivationCoordinator {
         let givenSource = sourceYAML != nil || handedSource != nil
         let (storedAtStart, identityAtStart) = ProfileStore.withWriteLock {
             () -> (Profile?, ProfileSourceIdentity?) in
-            let record = profileStore.load().first(where: { $0.id == given.id })
+            let record = self.profileStore.load().first(where: { $0.id == given.id })
             let judgesSource = !givenSource || !FileManager.default.fileExists(atPath: sidecarPath)
             return (record, judgesSource ? record.map { ProfileSourceIdentity($0, workingDirectory: workingDirectory) } : nil)
         }
@@ -1962,7 +1962,7 @@ final class ProfileActivationCoordinator {
                  
                  
                  
-                try? profileStore.updateIfPresent(id: profile.id, when: sourceIsAsItWas) {
+                try? self.profileStore.updateIfPresent(id: profile.id, when: sourceIsAsItWas) {
                     $0.lastUpdatedAt = Date()
                 }
                  
