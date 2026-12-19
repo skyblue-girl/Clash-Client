@@ -227,6 +227,7 @@ public struct ConfigurationRuleWords: Equatable, Sendable {
 
     private static let regionLocales: [ConfigurationFieldCopy.Language: Locale] = [
         .en: Locale(identifier: "en"), .zhHans: Locale(identifier: "zh-Hans"), .zhHant: Locale(identifier: "zh-Hant-TW"),
+        .ja: Locale(identifier: "ja-JP"), .ru: Locale(identifier: "ru-RU"),
     ]
 
      

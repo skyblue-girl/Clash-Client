@@ -9,6 +9,11 @@ enum AppLanguage: String, CaseIterable, Identifiable {
      
      
     case traditionalChinese
+     
+     
+     
+    case japanese
+    case russian
 
     var id: String { rawValue }
 
@@ -18,6 +23,8 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .english: return "English"
         case .simplifiedChinese: return "Simplified Chinese"
         case .traditionalChinese: return "Traditional Chinese"
+        case .japanese: return "Japanese"
+        case .russian: return "Russian"
         }
     }
 
@@ -42,6 +49,10 @@ enum AppLanguage: String, CaseIterable, Identifiable {
             return Locale(identifier: "zh-Hans")
         case .traditionalChinese:
             return Locale(identifier: "zh-Hant")
+        case .japanese:
+            return Locale(identifier: "ja")
+        case .russian:
+            return Locale(identifier: "ru")
         }
     }
 }
@@ -140,6 +151,10 @@ enum AppPreferences {
             standard.set(["zh-Hans"], forKey: bundleLanguageKey)
         case .traditionalChinese:
             standard.set(["zh-Hant"], forKey: bundleLanguageKey)
+        case .japanese:
+            standard.set(["ja"], forKey: bundleLanguageKey)
+        case .russian:
+            standard.set(["ru"], forKey: bundleLanguageKey)
         }
     }
 
