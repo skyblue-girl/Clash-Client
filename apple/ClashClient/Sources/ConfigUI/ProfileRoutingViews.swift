@@ -808,7 +808,6 @@ private struct ProfileTunnelAddressesView: View {
                     Text("You can usually leave this alone. Fill it in only if your profile says you need to.")
                 }
 
-                #if !os(iOS)
                 Section {
                     sourcePicker("Loopback Addresses", value: $loopbackAddresses, inherited: inheritedLoopback, upstreamDefault: UpstreamListDefault.pinned(for: "tun.loopback-address"))
                         .modifier(ProfileRouteMark(active: marked == "loopback-address"))
@@ -834,7 +833,6 @@ private struct ProfileTunnelAddressesView: View {
                 } footer: {
                     Text("Enter an IP address, like 192.168.1.1.")
                 }
-                #endif
                 if let note { ProfileRouteSaveNote(note: note) }
             }
              

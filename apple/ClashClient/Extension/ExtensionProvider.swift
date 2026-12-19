@@ -3105,14 +3105,13 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
          
          
          
-        #if os(iOS)
-        let loopback4: [NEIPv4Route] = []
-        let loopback6: [NEIPv6Route] = []
-        #else
         let loopback4 = options.getInet4LoopbackAddress().map(collectV4Routes) ?? []
         let loopback6 = options.getInet6LoopbackAddress().map(collectV6Routes) ?? []
-        #endif
+        #if os(iOS)
+        let loopbackConfigured = !v4Addr.isEmpty && !loopback4.isEmpty
+        #else
         let loopbackConfigured = false
+        #endif
         let splitTable = ClashTunnelRouteShaping.usesSplitTable(
             strictRoute: options.getStrictRoute(), enforceRoutes: enforceRoutes,
             loopbackConfigured: loopbackConfigured, switches: routeShapeSwitches

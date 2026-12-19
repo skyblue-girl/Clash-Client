@@ -2342,6 +2342,7 @@ enum ConfigTransforms {
         }
         #if os(iOS)
         root = droppingFieldsIOSDoesNotRun(root)
+        dropIPv6FakePoolBesideALoopbackAddress(&root)
         #endif
         return root
     }
@@ -2367,6 +2368,19 @@ enum ConfigTransforms {
      
      
      
+    // Fork: restored from pre-1.0.21 upstream; with an IPv4 loopback address
+    // present, drop dns.fake-ip-range6 so the IPv6 fake pool stays out of the way.
+    private static func dropIPv6FakePoolBesideALoopbackAddress(_ root: inout OrderedJSON) {
+        guard case let .array(addresses)? = root.topLevelValue("tun")?.topLevelValue("loopback-address"),
+              addresses.contains(where: { address in
+                  guard case let .string(text) = address else { return false }
+                  var parsed = in_addr()
+                  return inet_pton(AF_INET, String(text.split(separator: "/").first ?? ""), &parsed) == 1
+              }),
+              root.topLevelValue("dns")?.topLevelValue("fake-ip-range6") != nil else { return }
+        root = root.setting(path: ["dns", "fake-ip-range6"], to: nil)
+    }
+
     static func isReflectRewrite(_ row: OrderedJSON) -> Bool {
         guard case let .string(text) = row, let equals = text.firstIndex(of: "=") else { return false }
         return text[text.index(after: equals)...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "reflect"
