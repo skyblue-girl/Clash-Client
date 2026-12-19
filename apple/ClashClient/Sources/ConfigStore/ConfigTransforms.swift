@@ -2353,20 +2353,7 @@ enum ConfigTransforms {
      
     static func droppingFieldsIOSDoesNotRun(_ root: OrderedJSON) -> OrderedJSON {
         var root = root
-        if case let .object(tun)? = root.topLevelValue("tun"), tun.contains(where: { $0.key == "loopback-address" }) {
-            root = root.settingTopLevel("tun", to: .object(tun.filter { $0.key != "loopback-address" }))
-        }
-        if case let .array(listeners)? = root.topLevelValue("listeners") {
-            var changed = false
-            let kept = listeners.map { listener -> OrderedJSON in
-                guard case let .object(fields) = listener, fields.contains(where: { $0.key == "loopback-address" }) else {
-                    return listener
-                }
-                changed = true
-                return .object(fields.filter { $0.key != "loopback-address" })
-            }
-            if changed { root = root.settingTopLevel("listeners", to: .array(kept)) }
-        }
+        // Fork: keep tun/listeners loopback-address on iOS (upstream strips it).
         if case let .array(rows)? = root.topLevelValue("x-clash-ip-rewrite") {
             let kept = rows.filter { !isReflectRewrite($0) }
             if kept.count != rows.count {
