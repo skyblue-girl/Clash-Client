@@ -1,6 +1,6 @@
 # Build a loopback-preserving Clash iOS app (unsigned IPA) on a GitHub macOS runner.
 # Place at .github/workflows/build-ios.yml in the fork of ProjectClash/Clash-Client.
-# Base: client eb1a375 (iOS 1.0.20 build 243), kernel/adapter pinned in Dependencies.lock.json.
+# Base: client 58383bd + loopback kept (iOS 1.0.21 build 248), kernel/adapter pinned in Dependencies.lock.json.
 # Bundle base com.feng.clash keeps it distinct from the official App Store app.
 name: Build Clash iOS (keep loopback, unsigned)
 
