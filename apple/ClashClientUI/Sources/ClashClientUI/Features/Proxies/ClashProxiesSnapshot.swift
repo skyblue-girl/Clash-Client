@@ -843,7 +843,7 @@ public struct ClashProxiesSnapshot: Codable, Equatable, Sendable {
      
      
      
-    public var measuresNow: Bool { offersLatencyTests && isConnected }
+    public var measuresNow: Bool { offersLatencyTests && (isConnected || offlineConfiguration != nil) } // Fork: batch offline latency tests
 
      
      
