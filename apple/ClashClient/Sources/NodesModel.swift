@@ -5043,6 +5043,23 @@ final class NodesModel: ObservableObject {
      
      
      
+    // Fork: batch offline latency tests (TCP probe per node, capped concurrency).
+    private func testOfflineBatch(_ names: [String]) async {
+        guard let probe = offlineNodeProbe else { return }
+        var seen = Set<String>()
+        let targets = names.filter { seen.insert($0).inserted }
+        let profileID = offlineGroupsProfileID
+        var index = 0
+        while index < targets.count {
+            let chunk = Array(targets[index..<min(index + 8, targets.count)])
+            index += chunk.count
+            let tasks = chunk.map { name in
+                Task { await self.testOffline(name, profileID: profileID, probe: probe) }
+            }
+            for task in tasks { await task.value }
+        }
+    }
+
     func test(group: ProxyGroup) async {
         testAllSession &+= 1
         let session = testAllSession
@@ -5051,6 +5068,12 @@ final class NodesModel: ObservableObject {
         await loadRemainingMembers(ofEvery: [group.name])
         guard session == testAllSession else { return }
         let group = groups.first { $0.name == group.name } ?? group
+        if !tunnelIsUp, offlineNodeProbe != nil {
+            await testOfflineBatch(group.members.map {
+                NodeInventory.latencyTarget(of: $0, inGroup: group.name, groups: groups).name
+            })
+            return
+        }
         await runLatencyTest(
             plan: makeLatencyPlan(groups: [group], visibleGroupNames: [group.name]),
              
@@ -5071,6 +5094,10 @@ final class NodesModel: ObservableObject {
         testAllSession &+= 1
         let targets = Self.shownTargets(shown, groups: groups)
         guard let first = targets.names.first else { return }
+        if !tunnelIsUp, offlineNodeProbe != nil {
+            await testOfflineBatch(targets.names)
+            return
+        }
         await runLatencyTest(
             plan: makeLatencyPlan(
                 groups: [ProxyGroup(name: "requested", type: "", now: first, members: targets.names)],
@@ -5108,6 +5135,14 @@ final class NodesModel: ObservableObject {
          
          
         guard session == testAllSession else { return }
+        if !tunnelIsUp, offlineNodeProbe != nil {
+            await testOfflineBatch(groups.flatMap { group in
+                group.members.map {
+                    NodeInventory.latencyTarget(of: $0, inGroup: group.name, groups: groups).name
+                }
+            })
+            return
+        }
         await runLatencyTest(
             plan: makeLatencyPlan(
                 groups: groups,
