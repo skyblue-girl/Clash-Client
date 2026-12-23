@@ -1194,7 +1194,7 @@ public struct ClashProxiesView<Icon: View>: View, Equatable {
             onRefresh: { send(.refresh) },
             onShowDisplayOptions: beginDisplayOptions,
             isTestingLatency: snapshot.proxies.isTestingLatency,
-            sweepDisabled: !snapshot.proxies.isConnected,
+            sweepDisabled: !snapshot.proxies.measuresNow,
             sweepCompleted: snapshot.proxies.latencyCompletedCount,
             sweepTotal: snapshot.proxies.latencyTotalCount,
             sweepPulse: latencyPulseSource,
