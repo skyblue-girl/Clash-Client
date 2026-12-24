@@ -12,11 +12,25 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pool: macos-15
+            runner: macos-15
+          - pool: xcode-27
+            runner: xcode-27
+          - pool: macos-26-intel
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27
-        run: sudo xcode-select -s /Applications/Xcode_27.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+      - name: Select Xcode
+        run: |
+          for app in /Applications/Xcode_27.app /Applications/Xcode_26.3.app /Applications/Xcode.app; do
+            if [ -d "$app" ]; then sudo xcode-select -s "$app/Contents/Developer" && break; fi
+          done
+          ls /Applications | grep -i xcode || true
       - name: Show Xcode version
         run: xcodebuild -version; xcode-select -p; sw_vers
       - name: Install XcodeGen
@@ -49,5 +63,5 @@ jobs:
           zip -r Clash-loopback-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: Clash-loopback-unsigned-ipa
+          name: Clash-loopback-unsigned-ipa-${{ matrix.pool }}
           path: Clash-loopback-unsigned.ipa
