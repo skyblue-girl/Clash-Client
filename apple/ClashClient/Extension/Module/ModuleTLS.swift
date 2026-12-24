@@ -99,7 +99,11 @@ enum ModuleLoopbackHop {
         case .ipv6(let v6): address = v6.rawValue
         default: return nil
         }
-        return [UInt8(address.count)] + address + [UInt8(port.rawValue >> 8), UInt8(port.rawValue & 0xFF)]
+        var bytes: [UInt8] = [UInt8(address.count)]
+        bytes.append(contentsOf: address)
+        bytes.append(UInt8(port.rawValue >> 8))
+        bytes.append(UInt8(port.rawValue & 0xFF))
+        return bytes
     }
 
      
