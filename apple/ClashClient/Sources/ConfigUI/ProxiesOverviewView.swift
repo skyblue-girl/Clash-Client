@@ -563,9 +563,20 @@ struct ProxiesOverviewAdapter: View {
                 Button("Test All", role: .destructive) {
                     if let shown = pendingShown { testShown?(shown) } else { testAll?() }
                 }
-                Button("Cancel", role: .cancel) {}
+                // Fork: the sweep button spins optimistically on tap, so
+                // cancelling the confirmation must send an idle pulse or
+                // it spins forever.
+                Button("Cancel", role: .cancel) {
+                    if !isTestingLatency {
+                        pulseHub.send(currentPulse(isTesting: false))
+                    }
+                }
             } else {
-                Button("OK", role: .cancel) {}
+                Button("OK", role: .cancel) {
+                    if !isTestingLatency {
+                        pulseHub.send(currentPulse(isTesting: false))
+                    }
+                }
             }
         } message: { decision in
             Text(clash: .copy(decision.message))
