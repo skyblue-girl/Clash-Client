@@ -1755,18 +1755,20 @@ extension ProxiesOverviewHost {
         let command = command
         let nodes = nodes
         var wiring = LiveWiring()
+        // Fork: disconnected batch tests run offline probes in NodesModel,
+        // so the wiring must not drop them when the tunnel is down.
         wiring.testAll = {
-            guard command.isConnected else { return }
+            guard command.isConnected || nodes.measuresOffline else { return }
             Task { await nodes.testAll() }
         }
         wiring.testGroup = { groupName in
-            guard command.isConnected,
+            guard command.isConnected || nodes.measuresOffline,
                   let group = nodes.groups.first(where: { $0.name == groupName })
             else { return }
             Task { await nodes.test(group: group) }
         }
         wiring.testShown = { shown in
-            guard command.isConnected else { return }
+            guard command.isConnected || nodes.measuresOffline else { return }
             Task { await nodes.test(shown: shown) }
         }
         wiring.loadMembers = { groupName in Task { await nodes.loadRemainingMembers(of: groupName) } }
