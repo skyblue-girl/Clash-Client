@@ -5157,6 +5157,13 @@ final class NodesModel: ObservableObject {
     private var testAllSession: UInt64 = 0
 
     func cancelLatencyTests(reason: LatencyProbeCancellationReason) async {
+        // Fork: cancelling must also end an offline batch, or its spinner
+        // never receives a finished pulse.
+        if !offlinePresses.isEmpty || !offlineTesting.isEmpty {
+            offlinePresses = [:]
+            offlineTesting = []
+            sendOfflineBatch(of: nil)
+        }
         if reason == .backgrounded { healthCheckFollowPaused = true }
         postSweepSelectionSync?.cancel()
         postSweepSelectionSync = nil
