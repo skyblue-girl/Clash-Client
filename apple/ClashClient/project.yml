@@ -110,6 +110,7 @@ targets:
           - clashmeta
           - flclash
           - clash
+          - hako
         - CFBundleTypeRole: Viewer
           CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).node-link
           CFBundleURLSchemes:
@@ -524,6 +525,7 @@ targets:
           - clashmeta
           - flclash
           - clash
+          - hako
         - CFBundleTypeRole: Viewer
           CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).node-link
           CFBundleURLSchemes:
