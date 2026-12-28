@@ -30,6 +30,8 @@ public enum ClashTunnelRouteShaping {
     public static let excludeAPNsRouteKey = "vpn.tunnel.excludeAPNsRoute"
     /// 本机回环（10.7.0.1）总开关，默认开，保持现有行为。
     public static let loopbackEnabledKey = "vpn.tunnel.loopbackEnabled"
+    public static let loopbackAddressKey = "vpn.tunnel.loopbackAddress"
+    public static let defaultLoopbackAddress = "10.7.0.1"
      
      
      
@@ -41,6 +43,7 @@ public enum ClashTunnelRouteShaping {
         public var homeKitCompatibility: Bool
         public var excludeAPNsRoute: Bool
         public var loopbackEnabled: Bool
+        public var loopbackAddress: String
          
          
          
@@ -48,11 +51,12 @@ public enum ClashTunnelRouteShaping {
         public var hideVPNIconHeldOff = false
 
         public init(hideVPNIcon: Bool = false, homeKitCompatibility: Bool = false, excludeAPNsRoute: Bool = false,
-                    loopbackEnabled: Bool = true) {
+                    loopbackEnabled: Bool = true, loopbackAddress: String = defaultLoopbackAddress) {
             self.hideVPNIcon = hideVPNIcon
             self.homeKitCompatibility = homeKitCompatibility
             self.excludeAPNsRoute = excludeAPNsRoute
             self.loopbackEnabled = loopbackEnabled
+            self.loopbackAddress = loopbackAddress
         }
 
          
@@ -61,7 +65,8 @@ public enum ClashTunnelRouteShaping {
                 hideVPNIcon: defaults?.bool(forKey: hideVPNIconKey) ?? false,
                 homeKitCompatibility: defaults?.bool(forKey: homeKitCompatibilityKey) ?? false,
                 excludeAPNsRoute: defaults?.bool(forKey: excludeAPNsRouteKey) ?? false,
-                loopbackEnabled: defaults?.object(forKey: loopbackEnabledKey) as? Bool ?? true
+                loopbackEnabled: defaults?.object(forKey: loopbackEnabledKey) as? Bool ?? true,
+                loopbackAddress: defaults?.string(forKey: loopbackAddressKey) ?? defaultLoopbackAddress
             )
         }
 
