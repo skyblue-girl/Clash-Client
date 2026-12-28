@@ -10,6 +10,9 @@ on:
     paths: [.github/workflows/build-ios.yml]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-ios:
     strategy:
@@ -22,6 +25,10 @@ jobs:
             runner: xcode-27
           - pool: macos-26-intel
             runner: macos-26-intel
+          - pool: macos-26
+            runner: macos-26
+          - pool: macos-15-intel
+            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -60,8 +67,24 @@ jobs:
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name "Clash.app" -type d | head -1)
           echo "app: $APP"
           mkdir -p Payload && cp -R "$APP" Payload/
-          zip -r Clash-loopback-unsigned.ipa Payload
+          zip -r Clash-1.0.22-257-airplane-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: Clash-loopback-unsigned-ipa-${{ matrix.pool }}
-          path: Clash-loopback-unsigned.ipa
+          path: Clash-1.0.22-257-airplane-unsigned.ipa
+
+      - name: Publish Release with IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IPA=Clash-1.0.22-257-airplane-unsigned.ipa
+          SHA=$(shasum -a 256 "$IPA" | awk '{print $1}')
+          TAG=v1.0.22-257-airplane
+          NOTES="Clash 1.0.22 (257) fork 未签名 IPA：保留 loopback 10.7.0.1、offline batch、hako，新增飞行模式隧道保持（reasserting + 无网络期间 tun/bridge 失败不拆隧道），供 SideInstaller 蜂窝模式经 Clash 回环续签。Bundle ID com.feng.clash，全能签覆盖安装。SHA-256: $SHA（构建提交 $GITHUB_SHA，池 ${{ matrix.pool }}）。真机未验证。"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+            gh release edit "$TAG" --notes "$NOTES" || true
+          else
+            gh release create "$TAG" "$IPA" --title "Clash 1.0.22 (257) 飞行模式隧道保持（未签名）" --notes "$NOTES" || \
+              gh release upload "$TAG" "$IPA" --clobber
+          fi
