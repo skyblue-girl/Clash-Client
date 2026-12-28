@@ -280,6 +280,8 @@ struct VPNTunnelSettings: Equatable {
     var excludeAPNsRoute = false
     /// 本机回环总开关，默认开。
     var loopbackEnabled = true
+    /// 回环地址，默认 10.7.0.1。
+    var loopbackAddress = "10.7.0.1"
 
     enum Key {
         static let enforceRoutes = "vpn.tunnel.enforceRoutes"
@@ -291,6 +293,7 @@ struct VPNTunnelSettings: Equatable {
         static let homeKitCompatibility = "vpn.tunnel.homeKitCompatibility"
         static let excludeAPNsRoute = "vpn.tunnel.excludeAPNsRoute"
         static let loopbackEnabled = "vpn.tunnel.loopbackEnabled"
+        static let loopbackAddress = "vpn.tunnel.loopbackAddress"
     }
 
     static func load(from defaults: UserDefaults) -> Self {
@@ -303,7 +306,8 @@ struct VPNTunnelSettings: Equatable {
             hideVPNIcon: defaults.bool(forKey: Key.hideVPNIcon),
             homeKitCompatibility: defaults.bool(forKey: Key.homeKitCompatibility),
             excludeAPNsRoute: defaults.bool(forKey: Key.excludeAPNsRoute),
-            loopbackEnabled: defaults.object(forKey: Key.loopbackEnabled) as? Bool ?? true
+            loopbackEnabled: defaults.object(forKey: Key.loopbackEnabled) as? Bool ?? true,
+            loopbackAddress: defaults.string(forKey: Key.loopbackAddress) ?? "10.7.0.1"
         )
     }
 
@@ -317,6 +321,7 @@ struct VPNTunnelSettings: Equatable {
         defaults.set(homeKitCompatibility, forKey: Key.homeKitCompatibility)
         defaults.set(excludeAPNsRoute, forKey: Key.excludeAPNsRoute)
         defaults.set(loopbackEnabled, forKey: Key.loopbackEnabled)
+        defaults.set(loopbackAddress, forKey: Key.loopbackAddress)
     }
 }
 
