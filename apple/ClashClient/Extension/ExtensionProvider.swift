@@ -977,10 +977,16 @@ final class ExtensionProvider: NSObject {
                             // RSD peer 地址 10.7.0.1，dst 是 tun 地址
                             // 198.18.0.1 的反射包不匹配监听 socket 被丢弃
                             // （49152 是通配绑定所以能通，listener 全丢）。
+                            // 接口地址用回环的下一个地址（10.7.0.2，LocalDevVPN
+                            // 形态）：10.7.0.1 本身是接口地址时 iOS 视为本机
+                            // 地址，App 连不上；198.18.0.1 时反射包 dst 不在
+                            // 回环网段被丢。10.7.0.2 两头都满足。
                             let v4 = NEIPv4Settings(
-                                addresses: self.loopbackV4Routes.map(\.address),
+                                addresses: self.loopbackV4Routes.map {
+                                    ClashTunnelRouteShaping.nextHostAddress($0.address) ?? $0.address
+                                },
                                 subnetMasks: self.loopbackV4Routes.map {
-                                    _ in ClashTunnelRouteShaping.v4HostMask
+                                    _ in "255.255.255.0"
                                 }
                             )
                             let included = self.loopbackV4Routes.map {
