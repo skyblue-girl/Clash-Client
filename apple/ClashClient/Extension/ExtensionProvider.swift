@@ -3208,8 +3208,14 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
          
          
          
-        let loopback4 = options.getInet4LoopbackAddress().map(collectV4Routes) ?? []
-        let loopback6 = options.getInet6LoopbackAddress().map(collectV6Routes) ?? []
+        // 「开启回环」开关（默认开）：关时不注入回环路由，并把回环地址
+        // 放进 excludedRoutes 让流量绕开隧道，内核改写也就碰不到；
+        // loopbackV4Routes 为空，无路径时也不收缩隧道。
+        let loopbackEnabled = routeSwitches.loopbackEnabled
+        let rawLoopback4 = options.getInet4LoopbackAddress().map(collectV4Routes) ?? []
+        let rawLoopback6 = options.getInet6LoopbackAddress().map(collectV6Routes) ?? []
+        let loopback4 = loopbackEnabled ? rawLoopback4 : []
+        let loopback6 = loopbackEnabled ? rawLoopback6 : []
         #if os(iOS)
         let loopbackConfigured = !v4Addr.isEmpty && !loopback4.isEmpty
         #else
@@ -3240,7 +3246,7 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
          
         let besideLoopback = loopbackConfigured && !splitTable
         ClashLogStore.shared.append(
-            "route shaping: hideVPNIcon=\(routeSwitches.hideVPNIcon) heldByIncludeAllNetworks=\(routeSwitches.hideVPNIconHeldOff) homeKitCompatibility=\(routeSwitches.homeKitCompatibility) excludeAPNsRoute=\(routeSwitches.excludeAPNsRoute) enforceRoutes=\(enforceRoutes) splitTable=\(splitTable) loopback=\(loopback4.count + loopback6.count) besideLoopback=\(besideLoopback)",
+            "route shaping: hideVPNIcon=\(routeSwitches.hideVPNIcon) heldByIncludeAllNetworks=\(routeSwitches.hideVPNIconHeldOff) homeKitCompatibility=\(routeSwitches.homeKitCompatibility) excludeAPNsRoute=\(routeSwitches.excludeAPNsRoute) enforceRoutes=\(enforceRoutes) splitTable=\(splitTable) loopbackEnabled=\(loopbackEnabled) loopback=\(loopback4.count + loopback6.count) besideLoopback=\(besideLoopback)",
             stream: .app
         )
         var v4DeclaredMask = v4Mask
@@ -3256,8 +3262,13 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
             let leftOut4 = besideLoopback ? ClashTunnelRouteShaping.v4LeftOutBesideLoopback(
                 routes4, keeping: zip(v4Addr, v4Mask).map { ClashTunnelRouteShaping.V4(address: $0, mask: $1) } + loopbackRoutes4
             ) : nil
-            let configured4 = collectV4Routes(excludedIt).map {
+            var configured4 = collectV4Routes(excludedIt).map {
                 ClashTunnelRouteShaping.V4(address: $0.destinationAddress, mask: $0.destinationSubnetMask)
+            }
+            if !loopbackEnabled {
+                configured4 += rawLoopback4.map {
+                    ClashTunnelRouteShaping.V4(address: $0.destinationAddress, mask: $0.destinationSubnetMask)
+                }.filter { !configured4.contains($0) }
             }
             let excluded4 = ClashTunnelRouteShaping.v4Excluded(
                 configured4 + (leftOut4 ?? []).filter { !configured4.contains($0) },
@@ -3313,7 +3324,10 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
                 wholeAsDefault: wholeAsDefault
             ).map { NEIPv6Route(destinationAddress: $0.address, networkPrefixLength: NSNumber(value: $0.prefix)) }
             v6.excludedRoutes = ClashTunnelRouteShaping.v6Excluded(
-                collectV6Routes(excludedIt).map { .init(address: $0.destinationAddress, prefix: $0.destinationNetworkPrefixLength.intValue) },
+                collectV6Routes(excludedIt).map { .init(address: $0.destinationAddress, prefix: $0.destinationNetworkPrefixLength.intValue) }
+                    + (loopbackEnabled ? [] : rawLoopback6.map {
+                        .init(address: $0.destinationAddress, prefix: $0.destinationNetworkPrefixLength.intValue)
+                    }),
                 includedIsEmpty: effective.isEmpty,
                 switches: routeSwitches
             ).map { NEIPv6Route(destinationAddress: $0.address, networkPrefixLength: NSNumber(value: $0.prefix)) }
