@@ -941,7 +941,7 @@ extension ConfigurationSectionKeys {
      
      
     #if os(iOS)
-    static let hiddenOnThisPlatform: Set<String> = [] // Fork: keep loopback-address visible on iOS
+    static let hiddenOnThisPlatform: Set<String> = ["tun.loopback-address"] // 回环改全局开关，配置里不再显示
     #else
     static let hiddenOnThisPlatform: Set<String> = []
     #endif
