@@ -202,6 +202,7 @@ enum ProfileRuntimeConfigBuilder {
          
          
         var excludeAPNsRoute = false
+        var loopbackEnabled = true
          
          
          
@@ -241,6 +242,7 @@ enum ProfileRuntimeConfigBuilder {
                 beforeClientRuntimePolicy,
                 udpFallback: udpFallback,
                 excludeAPNsRoute: excludeAPNsRoute,
+                loopbackEnabled: loopbackEnabled,
                 json: beforeClientRuntimePolicyJSON
             )
         }
@@ -258,6 +260,7 @@ enum ProfileRuntimeConfigBuilder {
             stages.beforeClientRuntimePolicy,
             udpFallback: stages.udpFallback,
             excludeAPNsRoute: stages.excludeAPNsRoute,
+            loopbackEnabled: stages.loopbackEnabled,
             json: stages.beforeClientRuntimePolicyJSON
         )
          
@@ -602,6 +605,9 @@ enum ProfileRuntimeConfigBuilder {
             excludeAPNsRoute: ClashTunnelRouteShaping.Switches.read(
                 from: UDPFallbackSettings.appGroupDefaults
             ).excludeAPNsRoute,
+            loopbackEnabled: ClashTunnelRouteShaping.Switches.read(
+                from: UDPFallbackSettings.appGroupDefaults
+            ).loopbackEnabled,
             providerMerge: providerMerge,
             profileLogLevel: profileLogLevel,
             logLevelSetByApp: { if case .forced = directive { return true } else { return false } }(),
