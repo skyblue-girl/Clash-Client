@@ -181,6 +181,13 @@ struct TunnelSettingsView: View {
                 Toggle("Enable Loopback", isOn: binding(\.loopbackEnabled))
                     .tunnelSwitchWaiting(applying, \.loopbackEnabled)
                     .accessibilityIdentifier("tunnel.loopbackEnabled")
+                if applying.draft.loopbackEnabled {
+                    TextField("Loopback Addresses (comma separated)", text: addressBinding)
+                        .keyboardType(.decimalPad)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("tunnel.loopbackAddress")
+                        .onSubmit { applying.commitAddress() }
+                }
             } header: {
                 Text("Enable Loopback")
             } footer: {
@@ -209,6 +216,13 @@ struct TunnelSettingsView: View {
                                [set.module, ClashCopy.string(for: .copy(set.isOn ? "On" : "Off"), locale: locale)]))
                 .accessibilityIdentifier("tunnel.module-note.\(key.rawValue)")
         }
+    }
+
+    private var addressBinding: Binding<String> {
+        Binding(
+            get: { applying.draft.loopbackAddress },
+            set: { applying.setAddress($0) }
+        )
     }
 
     private func binding(_ keyPath: WritableKeyPath<VPNTunnelSettings, Bool>) -> Binding<Bool> {
@@ -285,6 +299,19 @@ final class TunnelSettingsApplying: ObservableObject {
 
     func isWaiting(_ keyPath: WritableKeyPath<VPNTunnelSettings, Bool>) -> Bool {
         draft[keyPath: keyPath] != confirmed[keyPath: keyPath]
+    }
+
+    func setAddress(_ value: String) {
+        draft.loopbackAddress = value
+    }
+
+    func commitAddress() {
+        let trimmed = draft.loopbackAddress.trimmingCharacters(in: .whitespaces)
+        draft.loopbackAddress = trimmed.isEmpty ? "10.7.0.1" : trimmed
+        guard draft != confirmed, !isApplying else { return }
+        error = ""
+        isApplying = true
+        Task { await applyUntilSettled() }
     }
 
     func flip(_ keyPath: WritableKeyPath<VPNTunnelSettings, Bool>, to value: Bool) {
