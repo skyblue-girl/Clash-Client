@@ -574,6 +574,7 @@ final class ExtensionProvider: NSObject {
              
             networkModeTunnel.pathChanged(to: NetworkModePathKind(ready: snapshot.isReady, interfaceType: snapshot.interfaceType))
 #endif
+            notePathForTunnelSurvival(ready: snapshot.isReady)
             followPhysicalPath(correction, flap: flap, followsPath: followsPath, interfaceName: snapshot.interfaceName,
                                generation: settingsGeneration)
 #if os(iOS) || os(macOS)
@@ -757,9 +758,43 @@ final class ExtensionProvider: NSObject {
     }
 
      
+    /// 飞行模式/无底层网络时保持隧道：reasserting 告诉系统隧道只是暂时
+    /// 断开、不要拆除，路由（含 10.7.0.1 回环）保留；路径恢复后清除，
+    /// 让 SideInstaller 蜂窝模式能在飞行模式下经回环连上本机。
+    private func notePathForTunnelSurvival(ready: Bool) {
+        if tunnelProvider.reasserting != !ready {
+            tunnelProvider.reasserting = !ready
+            ClashLogStore.shared.append(
+                ready
+                    ? "tun: physical path back, tunnel reasserting cleared"
+                    : "tun: physical path gone (airplane mode?), holding tunnel with reasserting",
+                stream: .app, level: .warning
+            )
+        }
+    }
+
+    private var physicalPathIsReady: Bool {
+        pathLock.lock(); defer { pathLock.unlock() }
+        return defaultPathIsSatisfied
+    }
+
+    /// PacketFlowBridge 出错：无底层网络期间不拆隧道，等路径恢复。
+    fileprivate func bridgeFailed(_ error: Error) {
+        guard physicalPathIsReady else {
+            ClashLogStore.shared.append(
+                "packet bridge failed while no physical path; holding tunnel  \(error.localizedDescription)",
+                stream: .app, level: .warning
+            )
+            tunnelProvider.reasserting = true
+            return
+        }
+        tunnelProvider.cancelTunnelWithError(error)
+    }
+
     private func followPhysicalPath(
         _ correction: PathCorrection, followsPath: Bool, generation: TunnelNetworkSettingsWriter.Generation
     ) {
+        notePathForTunnelSurvival(ready: correction.pathReady)
         guard Self.pathSchedulesCorrection(
             pathReady: correction.pathReady, interfaceChange: correction.interfaceChange,
             ipv6SupportChanged: correction.ipv6SupportChanged, followsPath: followsPath
@@ -2967,6 +3002,16 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
                                         stream: .app, level: .warning)
             return
         }
+        // 无底层网络（飞行模式）期间内核 tun 失败不拆隧道：保持路由与
+        // 10.7.0.1 回环，等路径恢复后由接口更新驱动内核恢复。
+        guard physicalPathIsReady else {
+            ClashLogStore.shared.append(
+                "tunnel descriptor failed while no physical path; holding tunnel  \(reason)",
+                stream: .app, level: .warning
+            )
+            tunnelProvider.reasserting = true
+            return
+        }
         log.error("tunnel descriptor failed: \(reason, privacy: .public)")
         ClashLogStore.shared.append("tunnel descriptor failed, ending the tunnel  \(reason)", stream: .app, level: .error)
          
@@ -3271,7 +3316,6 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
 
 
         try detachPacketFlowBridge(in: generation, session: session)?.stop()
-        let provider = tunnelProvider
          
          
         let bridge: PacketFlowBridge?
@@ -3284,8 +3328,8 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
                 packetFlow: packetFlowReads,
                 configuration: packetFlowConfiguration,
             logLine: { ClashLogStore.shared.append($0, stream: .app, level: .warning) }
-            ) { [weak provider] error in
-                provider?.cancelTunnelWithError(error)
+            ) { [weak self] error in
+                self?.bridgeFailed(error)
             }
             bridgeFD = try made.start()
             bridge = made
@@ -3489,7 +3533,6 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
             token: samplingToken
         )
         guard let known else { return }
-        let provider = tunnelProvider
         let settings = Self.networkSettings(from: known)
         let task = Task<Int32, Error> { [weak self] in
             guard let self else { throw ExtensionError.serviceUnavailable("provider went away") }
@@ -3511,8 +3554,8 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
                 packetFlow: self.packetFlowReads,
                 configuration: self.packetFlowConfiguration,
                 logLine: { ClashLogStore.shared.append($0, stream: .app, level: .warning) }
-            ) { [weak provider = provider] error in
-                provider?.cancelTunnelWithError(error)
+            ) { [weak self] error in
+                self?.bridgeFailed(error)
             }
             let fd = try bridge.start()
             guard !Task.isCancelled, self.settingsWriter.commitIfCurrent(generation, {
