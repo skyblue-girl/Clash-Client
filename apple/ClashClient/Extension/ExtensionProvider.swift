@@ -917,7 +917,7 @@ final class ExtensionProvider: NSObject {
                     }))
                 )
 #endif
-                return self.withStateLock {
+                return self.withStateLock { () -> SettingsPlan? in
                     guard let offered = self.offeredNetworkSettings else { return nil }
                      
                      
@@ -1031,7 +1031,7 @@ final class ExtensionProvider: NSObject {
                 let reason = appliedAfterInterfaceChange ? " after interface change" : ""
                 ClashLogStore.shared.append("tun: IPv6 declaration applied=\(appliedIPv6)\(reason)", stream: .app)
             }
-            if outcome != .superseded { return }
+            if outcome != TunnelNetworkSettingsWriter.Outcome.superseded { return }
         }
     }
 
