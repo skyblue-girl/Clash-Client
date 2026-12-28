@@ -1510,6 +1510,8 @@
 "Exception behavior" = "例外の動作";
 "Exceptions" = "例外";
 "Exclude APNs Route" = "APNs経路を除外";
+"Enable Loopback" = "ループバックを有効化";
+"If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection." = "If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection.";
 "Exclude Filter" = "除外フィルタ";
 "Exclude filter" = "除外フィルタ";
 "Exclude matching domains" = "一致するドメインを除外";
