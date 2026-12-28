@@ -182,11 +182,27 @@ struct TunnelSettingsView: View {
                     .tunnelSwitchWaiting(applying, \.loopbackEnabled)
                     .accessibilityIdentifier("tunnel.loopbackEnabled")
                 if applying.draft.loopbackEnabled {
-                    TextField("Loopback Addresses (comma separated)", text: addressBinding)
-                        .keyboardType(.decimalPad)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("tunnel.loopbackAddress")
-                        .onSubmit { applying.commitAddress() }
+                    ForEach(Array(applying.addressRows.enumerated()), id: \.offset) { index, _ in
+                        HStack {
+                            TextField("10.7.0.1", text: addressRowBinding(index))
+                                .keyboardType(.decimalPad)
+                                .autocorrectionDisabled()
+                                .accessibilityIdentifier("tunnel.loopbackAddress.\(index)")
+                                .onSubmit { applying.commitAddress() }
+                            Button(role: .destructive) {
+                                applying.removeAddressRow(index)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                            }
+                            .accessibilityIdentifier("tunnel.loopbackAddress.remove.\(index)")
+                        }
+                    }
+                    Button {
+                        applying.addAddressRow()
+                    } label: {
+                        Label("Add Loopback Address", systemImage: "plus.circle.fill")
+                    }
+                    .accessibilityIdentifier("tunnel.loopbackAddress.add")
                 }
             } header: {
                 Text("Enable Loopback")
@@ -218,10 +234,10 @@ struct TunnelSettingsView: View {
         }
     }
 
-    private var addressBinding: Binding<String> {
+    private func addressRowBinding(_ index: Int) -> Binding<String> {
         Binding(
-            get: { applying.draft.loopbackAddress },
-            set: { applying.setAddress($0) }
+            get: { applying.addressRows.indices.contains(index) ? applying.addressRows[index] : "" },
+            set: { applying.setAddressRow(index, $0) }
         )
     }
 
@@ -301,8 +317,30 @@ final class TunnelSettingsApplying: ObservableObject {
         draft[keyPath: keyPath] != confirmed[keyPath: keyPath]
     }
 
-    func setAddress(_ value: String) {
-        draft.loopbackAddress = value
+    var addressRows: [String] {
+        let rows = draft.loopbackAddress
+            .split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" })
+            .map(String.init)
+        return rows.isEmpty ? [""] : rows
+    }
+
+    func setAddressRow(_ index: Int, _ value: String) {
+        var rows = addressRows
+        guard rows.indices.contains(index) else { return }
+        rows[index] = value
+        draft.loopbackAddress = rows.joined(separator: ",")
+    }
+
+    func addAddressRow() {
+        draft.loopbackAddress = (addressRows + [""]).joined(separator: ",")
+    }
+
+    func removeAddressRow(_ index: Int) {
+        var rows = addressRows
+        guard rows.indices.contains(index) else { return }
+        rows.remove(at: index)
+        draft.loopbackAddress = rows.joined(separator: ",")
+        commitAddress()
     }
 
     func commitAddress() {
