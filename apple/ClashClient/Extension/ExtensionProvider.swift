@@ -971,15 +971,18 @@ final class ExtensionProvider: NSObject {
                             // listener 端口连接全丢包。接口地址 /32 必须一并
                             // 保留（Clash Mi Loopback.yaml 同样把 tun 网段写进
                             // inet4-route-address）。
-                            var included = self.loopbackV4Routes.map {
-                                NEIPv4Route(destinationAddress: $0.address, subnetMask: $0.mask)
+                            // 接口地址也换成回环地址本身（LocalDevVPN 形态）：
+                            // App 连接源地址即 10.7.0.1，内核 swap 反射后
+                            // dst 仍是 10.7.0.1。remoted 的 listener 只绑
+                            // RSD peer 地址 10.7.0.1，dst 是 tun 地址
+                            // 198.18.0.1 的反射包不匹配监听 socket 被丢弃
+                            // （49152 是通配绑定所以能通，listener 全丢）。
+                            v4.addresses = self.loopbackV4Routes.map(\.address)
+                            v4.subnetMasks = self.loopbackV4Routes.map {
+                                _ in ClashTunnelRouteShaping.v4HostMask
                             }
-                            for address in v4.addresses
-                            where !included.contains(where: { $0.destinationAddress == address }) {
-                                included.append(NEIPv4Route(
-                                    destinationAddress: address,
-                                    subnetMask: ClashTunnelRouteShaping.v4HostMask
-                                ))
+                            let included = self.loopbackV4Routes.map {
+                                NEIPv4Route(destinationAddress: $0.address, subnetMask: $0.mask)
                             }
                             v4.includedRoutes = included
                             v4.excludedRoutes = [NEIPv4Route.default()]
