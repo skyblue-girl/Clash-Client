@@ -2235,9 +2235,10 @@ enum ConfigTransforms {
         _ yaml: String,
         udpFallback: UDPFallbackPolicy,
         excludeAPNsRoute: Bool = false,
+        loopbackEnabled: Bool = true,
         json: String? = nil
     ) throws -> String {
-        try applyClientRuntimePolicyReading(yaml, udpFallback: udpFallback, excludeAPNsRoute: excludeAPNsRoute,
+        try applyClientRuntimePolicyReading(yaml, udpFallback: udpFallback, excludeAPNsRoute: excludeAPNsRoute, loopbackEnabled: loopbackEnabled,
                                             json: json).yaml
     }
 
@@ -2261,13 +2262,14 @@ enum ConfigTransforms {
         _ yaml: String,
         udpFallback: UDPFallbackPolicy,
         excludeAPNsRoute: Bool = false,
+        loopbackEnabled: Bool = true,
         json known: String? = nil
     ) throws -> RuntimePolicyReading {
          
          
          
         if let reading = try applyClientRuntimePolicyAroundRules(yaml, udpFallback: udpFallback,
-                                                                 excludeAPNsRoute: excludeAPNsRoute) {
+                                                                 excludeAPNsRoute: excludeAPNsRoute, loopbackEnabled: loopbackEnabled) {
             return reading
         }
          
@@ -2285,7 +2287,7 @@ enum ConfigTransforms {
             } else {
                 parsed = try OrderedJSON.parse(yamlToJSON(cut.rest))
             }
-            let root = try clientRuntimeRoot(parsed, udpFallback: udpFallback, excludeAPNsRoute: excludeAPNsRoute)
+            let root = try clientRuntimeRoot(parsed, udpFallback: udpFallback, excludeAPNsRoute: excludeAPNsRoute, loopbackEnabled: loopbackEnabled)
             let restJSON = root.serialized()
             if let spliced = cut.splicing(into: try jsonToYAML(restJSON)) {
                 guard let nodes else { return RuntimePolicyReading(yaml: spliced, json: restJSON, omitsNodes: true) }
@@ -2294,7 +2296,7 @@ enum ConfigTransforms {
             }
         }
         let root = try clientRuntimeRoot(
-            clientRuntimeDocument(yaml, json: known), udpFallback: udpFallback, excludeAPNsRoute: excludeAPNsRoute)
+            clientRuntimeDocument(yaml, json: known), udpFallback: udpFallback, excludeAPNsRoute: excludeAPNsRoute, loopbackEnabled: loopbackEnabled)
         let json = root.serialized()
         return RuntimePolicyReading(yaml: try jsonToYAML(json), json: json, omitsNodes: false)
     }
@@ -2308,7 +2310,8 @@ enum ConfigTransforms {
     private static func applyClientRuntimePolicyAroundRules(
         _ yaml: String,
         udpFallback: UDPFallbackPolicy,
-        excludeAPNsRoute: Bool
+        excludeAPNsRoute: Bool,
+        loopbackEnabled: Bool
     ) throws -> RuntimePolicyReading? {
         guard yaml.utf8.count >= ruleSectionCutFromBytes else { return nil }
         var keys: Set<String> = ["rules"]
@@ -2316,7 +2319,7 @@ enum ConfigTransforms {
         guard let cut = TopLevelYAMLSections.cutting(keys, from: yaml), let section = cut.sectionText("rules"),
               let lines = RuleLines(section) else { return nil }
         let root = try clientRuntimeRoot(OrderedJSON.parse(yamlToJSON(cut.rest)), udpFallback: udpFallback,
-                                         excludeAPNsRoute: excludeAPNsRoute)
+                                         excludeAPNsRoute: excludeAPNsRoute, loopbackEnabled: loopbackEnabled)
         var written = section
         if let guardRule = UDPFallbackGuard.ruleToInject(
             policy: udpFallback, existingRules: try lines.rules(whoseLinesHold: ["udp", "reject"])) {
@@ -2333,13 +2336,20 @@ enum ConfigTransforms {
     private static func clientRuntimeRoot(
         _ parsed: OrderedJSON,
         udpFallback: UDPFallbackPolicy,
-        excludeAPNsRoute: Bool
+        excludeAPNsRoute: Bool,
+        loopbackEnabled: Bool = true
     ) throws -> OrderedJSON {
         var root = try clientRuntimeRootBeforeUDPFallbackGuard(parsed: parsed)
         try appendUDPFallbackGuard(udpFallback, to: &root)
         if excludeAPNsRoute {
             appendAPNsFakeIPFilter(to: &root)
         }
+        // 回环只由全局开关（更多 → VPN「开启回环」）决定，不再看每个
+        // 配置自己的 tun.loopback-address：开则注入 10.7.0.1，关则剥掉。
+        root = root.setting(
+            path: ["tun", "loopback-address"],
+            to: loopbackEnabled ? .array([.string("10.7.0.1")]) : nil
+        )
         #if os(iOS)
         root = droppingFieldsIOSDoesNotRun(root)
         dropIPv6FakePoolBesideALoopbackAddress(&root)
