@@ -253,6 +253,10 @@ final class ExtensionProvider: NSObject {
      
     private var pathReapplyOwed = false
     private var pathRecoveredSinceApply = false
+    /// 回环路由（10.7.0.1/32 等），openTun 时记录；无路径时收缩隧道只保留它。
+    private var loopbackV4Routes: [(address: String, mask: String)] = []
+    /// 当前已应用的设置是否为收缩形态（只剩回环）。
+    private var appliedShrunkToLoopback = false
     private var appliedInterfaceName: String?
     private var pathReapplyTask: Task<Void, Never>?
      
@@ -575,6 +579,14 @@ final class ExtensionProvider: NSObject {
             networkModeTunnel.pathChanged(to: NetworkModePathKind(ready: snapshot.isReady, interfaceType: snapshot.interfaceType))
 #endif
             notePathForTunnelSurvival(ready: snapshot.isReady)
+            if !snapshot.isReady {
+                // 路径消失：尽快 reconcile 把隧道收缩到只剩回环。
+                let generation = settingsGeneration
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    try? await self?.reconcileTunnelSettings(in: generation)
+                }
+            }
             followPhysicalPath(correction, flap: flap, followsPath: followsPath, interfaceName: snapshot.interfaceName,
                                generation: settingsGeneration)
 #if os(iOS) || os(macOS)
@@ -857,6 +869,7 @@ final class ExtensionProvider: NSObject {
         let followsInterfaceChange: Bool
         var exclusionsLeftToOthers = ""
         var exclusionsLeftOnScoped: Set<String> = []
+        var shrunkToLoopback = false
     }
 
      
@@ -929,16 +942,41 @@ final class ExtensionProvider: NSObject {
 #else
                     let (leftToOthers, leftOnScoped, exclusionsMatch) = ("", Set<String>(), true)
 #endif
-                    if !dirty, !reapplyDue, exclusionsMatch, self.appliedSettingsRevision == self.offeredSettingsRevision,
+                    // 无底层路径（飞行模式）时收缩成 LocalDevVPN 形态：只保留
+                    // 回环 /32、排除默认路由、去 DNS/IPv6，隧道不依赖底层网络
+                    // 而存活，SideInstaller 经 10.7.0.1 仍能连上本机；路径恢复
+                    // 后 reapplyDue 触发重新应用完整设置恢复代理。
+#if os(iOS)
+                    let shrink = interfaceName == nil && !self.loopbackV4Routes.isEmpty
+#else
+                    let shrink = false
+#endif
+                    if !dirty, !reapplyDue, exclusionsMatch, shrink == self.appliedShrunkToLoopback,
+                       self.appliedSettingsRevision == self.offeredSettingsRevision,
                        let current = self.networkSettings,
                        (current.ipv6Settings != nil) == declares { return nil }
 #if !os(macOS)
                     let settings = offered.copy() as! NEPacketTunnelNetworkSettings
                     if !declares { settings.ipv6Settings = nil }
 #endif
+                    if shrink {
+                        settings.dnsSettings = nil
+                        settings.ipv6Settings = nil
+                        if let v4 = settings.ipv4Settings {
+                            v4.includedRoutes = self.loopbackV4Routes.map {
+                                NEIPv4Route(destinationAddress: $0.address, subnetMask: $0.mask)
+                            }
+                            v4.excludedRoutes = [NEIPv4Route.default()]
+                        }
+                        ClashLogStore.shared.append(
+                            "tun: no physical path, shrinking tunnel to loopback only",
+                            stream: .app, level: .warning
+                        )
+                    }
                     return SettingsPlan(settings: settings, revision: self.offeredSettingsRevision, session: session,
                                         interfaceName: interfaceName, followsInterfaceChange: reapplyDue,
-                                        exclusionsLeftToOthers: leftToOthers, exclusionsLeftOnScoped: leftOnScoped)
+                                        exclusionsLeftToOthers: leftToOthers, exclusionsLeftOnScoped: leftOnScoped,
+                                        shrunkToLoopback: shrink)
                 }
             }, apply: { plan in
                 try await self.tunnelProvider.setTunnelNetworkSettings(plan.settings)
@@ -953,6 +991,7 @@ final class ExtensionProvider: NSObject {
                     self.appliedInterfaceName = plan.interfaceName
                     self.pathReapplyOwed = false
                     self.pathRecoveredSinceApply = false
+                    self.appliedShrunkToLoopback = plan.shrunkToLoopback
                     appliedIPv6 = plan.settings.ipv6Settings != nil
                     appliedAfterInterfaceChange = plan.followsInterfaceChange
 #if os(macOS)
@@ -3157,6 +3196,11 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
         #else
         let loopbackConfigured = false
         #endif
+        withStateLock {
+            loopbackV4Routes = loopback4.map {
+                (address: $0.destinationAddress, mask: $0.destinationSubnetMask)
+            }
+        }
         let splitTable = ClashTunnelRouteShaping.usesSplitTable(
             strictRoute: options.getStrictRoute(), enforceRoutes: enforceRoutes,
             loopbackConfigured: loopbackConfigured, switches: routeShapeSwitches
