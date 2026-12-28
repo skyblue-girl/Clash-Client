@@ -1510,6 +1510,8 @@
 "Exception behavior" = "Exception behavior";
 "Exceptions" = "Exceptions";
 "Exclude APNs Route" = "Exclude APNs Route";
+"Enable Loopback" = "Enable Loopback";
+"If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection." = "If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection.";
 "Exclude Filter" = "Exclude Filter";
 "Exclude filter" = "Exclude filter";
 "Exclude matching domains" = "Exclude matching domains";
