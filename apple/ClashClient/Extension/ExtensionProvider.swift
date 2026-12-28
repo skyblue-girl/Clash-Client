@@ -774,8 +774,12 @@ final class ExtensionProvider: NSObject {
     /// 断开、不要拆除，路由（含 10.7.0.1 回环）保留；路径恢复后清除，
     /// 让 SideInstaller 蜂窝模式能在飞行模式下经回环连上本机。
     private func notePathForTunnelSurvival(ready: Bool) {
-        if tunnelProvider.reasserting != !ready {
-            tunnelProvider.reasserting = !ready
+        // 有回环时无路径会收缩成 LocalDevVPN 形态，隧道本身是通的，
+        // 不能设 reasserting：系统显示「正在连接」且可能不给新连接路由
+        // （listener 端口丢包）。只有无回环时才靠 reasserting 保隧道。
+        let hold = !ready && loopbackV4Routes.isEmpty
+        if tunnelProvider.reasserting != hold {
+            tunnelProvider.reasserting = hold
             ClashLogStore.shared.append(
                 ready
                     ? "tun: physical path back, tunnel reasserting cleared"
@@ -797,7 +801,7 @@ final class ExtensionProvider: NSObject {
                 "packet bridge failed while no physical path; holding tunnel  \(error.localizedDescription)",
                 stream: .app, level: .warning
             )
-            tunnelProvider.reasserting = true
+            if loopbackV4Routes.isEmpty { tunnelProvider.reasserting = true }
             return
         }
         tunnelProvider.cancelTunnelWithError(error)
@@ -977,16 +981,16 @@ final class ExtensionProvider: NSObject {
                             // RSD peer 地址 10.7.0.1，dst 是 tun 地址
                             // 198.18.0.1 的反射包不匹配监听 socket 被丢弃
                             // （49152 是通配绑定所以能通，listener 全丢）。
-                            // 接口地址用回环的下一个地址（10.7.0.2，LocalDevVPN
+                            // 接口地址用 LocalDevVPN 的 Tunnel IP（10.7.1.1，
                             // 形态）：10.7.0.1 本身是接口地址时 iOS 视为本机
                             // 地址，App 连不上；198.18.0.1 时反射包 dst 不在
                             // 回环网段被丢。10.7.0.2 两头都满足。
                             let v4 = NEIPv4Settings(
                                 addresses: self.loopbackV4Routes.map {
-                                    ClashTunnelRouteShaping.nextHostAddress($0.address) ?? $0.address
+                                    ClashTunnelRouteShaping.tunnelPeerAddress($0.address) ?? $0.address
                                 },
                                 subnetMasks: self.loopbackV4Routes.map {
-                                    _ in "255.255.255.0"
+                                    _ in ClashTunnelRouteShaping.v4HostMask
                                 }
                             )
                             let included = self.loopbackV4Routes.map {
