@@ -1510,6 +1510,8 @@
 "Exception behavior" = "例外行为";
 "Exceptions" = "例外";
 "Exclude APNs Route" = "排除 APNs 路由";
+"Enable Loopback" = "开启回环";
+"If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection." = "开启后，发往回环地址（如 10.7.0.1）的连接会回到本机，Clash 开着时 SideInstaller 也能续签，飞行模式下同样有效。关闭后不安装回环路由。下次连接时生效。";
 "Exclude Filter" = "排除过滤 (exclude-filter)";
 "Exclude filter" = "排除过滤";
 "Exclude matching domains" = "排除匹配的域名";
