@@ -963,7 +963,7 @@ final class ExtensionProvider: NSObject {
                         settings.dnsSettings = nil
                         settings.ipv6Settings = nil
                         var shrinkRoutes: [String] = []
-                        if let v4 = settings.ipv4Settings {
+                        if settings.ipv4Settings != nil {
                             // 回环改写把包反射成 src=回环地址、dst=连接源地址
                             // （tun 接口地址）。只留回环 /32 并排除默认路由时，
                             // 反射包的目的地不在 includedRoutes 里会被系统丢弃：
@@ -977,15 +977,18 @@ final class ExtensionProvider: NSObject {
                             // RSD peer 地址 10.7.0.1，dst 是 tun 地址
                             // 198.18.0.1 的反射包不匹配监听 socket 被丢弃
                             // （49152 是通配绑定所以能通，listener 全丢）。
-                            v4.addresses = self.loopbackV4Routes.map(\.address)
-                            v4.subnetMasks = self.loopbackV4Routes.map {
-                                _ in ClashTunnelRouteShaping.v4HostMask
-                            }
+                            let v4 = NEIPv4Settings(
+                                addresses: self.loopbackV4Routes.map(\.address),
+                                subnetMasks: self.loopbackV4Routes.map {
+                                    _ in ClashTunnelRouteShaping.v4HostMask
+                                }
+                            )
                             let included = self.loopbackV4Routes.map {
                                 NEIPv4Route(destinationAddress: $0.address, subnetMask: $0.mask)
                             }
                             v4.includedRoutes = included
                             v4.excludedRoutes = [NEIPv4Route.default()]
+                            settings.ipv4Settings = v4
                             shrinkRoutes = included.map {
                                 "\($0.destinationAddress)/\($0.destinationSubnetMask)"
                             }
