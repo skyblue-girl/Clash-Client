@@ -177,6 +177,16 @@ struct TunnelSettingsView: View {
                 Text("If YES, 17.0.0.0/8 stays outside the tunnel and push.apple.com resolves to its real address, so Apple push notifications reach this device directly instead of through the proxy. Takes effect on the next connection.")
             }
 
+            Section {
+                Toggle("Enable Loopback", isOn: binding(\.loopbackEnabled))
+                    .tunnelSwitchWaiting(applying, \.loopbackEnabled)
+                    .accessibilityIdentifier("tunnel.loopbackEnabled")
+            } header: {
+                Text("Enable Loopback")
+            } footer: {
+                Text("If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection.")
+            }
+
             if !applying.error.isEmpty {
                 Section {
                     ClashStatusMessage(text: .copy(applying.error), kind: .error)
@@ -245,7 +255,7 @@ final class TunnelSettingsApplying: ObservableObject {
 
     static let switches: [WritableKeyPath<VPNTunnelSettings, Bool>] = [
         \.enforceRoutes, \.includeAllNetworks, \.includeLocalNetworks, \.includeAPNs,
-        \.includeCellularServices, \.hideVPNIcon, \.homeKitCompatibility, \.excludeAPNsRoute,
+        \.includeCellularServices, \.hideVPNIcon, \.homeKitCompatibility, \.excludeAPNsRoute, \.loopbackEnabled,
     ]
 
      
