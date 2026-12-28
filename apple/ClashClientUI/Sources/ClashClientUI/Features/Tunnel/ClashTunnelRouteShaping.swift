@@ -231,11 +231,11 @@ public enum ClashTunnelRouteShaping {
      
      
     public static let v4HostMask = "255.255.255.255"
-    /// 10.7.0.1 -> 10.7.0.2（末段 +1，不进位到 255 以上）。
-    static func nextHostAddress(_ address: String) -> String? {
+    /// 10.7.0.1 -> 10.7.1.1（LocalDevVPN 的 Tunnel IP，第三段 +1）。
+    public static func tunnelPeerAddress(_ address: String) -> String? {
         let parts = address.split(separator: ".")
-        guard parts.count == 4, let last = Int(parts[3]), last < 254 else { return nil }
-        return parts[0...2].joined(separator: ".") + ".\(last + 1)"
+        guard parts.count == 4, let third = Int(parts[2]), third < 254 else { return nil }
+        return "\(parts[0]).\(parts[1]).\(third + 1).\(parts[3])"
     }
 
      
