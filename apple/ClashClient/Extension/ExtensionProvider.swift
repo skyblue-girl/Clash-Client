@@ -3294,7 +3294,21 @@ extension ExtensionProvider: ClashPlatformInterfaceProtocol {
             if ClashTunnelRouteShaping.v4DeclaresHostAddress(leftOut: leftOut4, excluded: excluded4, dnsServer: dnsBox.value) {
                 v4DeclaredMask = v4Mask.map { _ in ClashTunnelRouteShaping.v4HostMask }
             }
-            let v4 = NEIPv4Settings(addresses: v4Addr, subnetMasks: v4DeclaredMask)
+            // 完整形态也带上回环对端地址（10.7.1.1）：飞行模式收缩时
+            // SideInstaller 以它为源地址建连，关飞行模式恢复完整设置时
+            // 接口地址若消失，已建的 RSD 连接会被掐断、续签陷入重连循环。
+            var declaredAddr = v4Addr
+            var declaredMask = v4DeclaredMask
+            if loopbackEnabled {
+                for route in loopback4 {
+                    if let peer = ClashTunnelRouteShaping.tunnelPeerAddress(route.destinationAddress),
+                       !declaredAddr.contains(peer) {
+                        declaredAddr.append(peer)
+                        declaredMask.append(ClashTunnelRouteShaping.v4HostMask)
+                    }
+                }
+            }
+            let v4 = NEIPv4Settings(addresses: declaredAddr, subnetMasks: declaredMask)
              
              
              
