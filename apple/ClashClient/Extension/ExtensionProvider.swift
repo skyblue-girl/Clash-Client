@@ -962,14 +962,33 @@ final class ExtensionProvider: NSObject {
                     if shrink {
                         settings.dnsSettings = nil
                         settings.ipv6Settings = nil
+                        var shrinkRoutes: [String] = []
                         if let v4 = settings.ipv4Settings {
-                            v4.includedRoutes = self.loopbackV4Routes.map {
+                            // 回环改写把包反射成 src=回环地址、dst=连接源地址
+                            // （tun 接口地址）。只留回环 /32 并排除默认路由时，
+                            // 反射包的目的地不在 includedRoutes 里会被系统丢弃：
+                            // shrink 前已建连的 49152 能通，shrink 后新建的
+                            // listener 端口连接全丢包。接口地址 /32 必须一并
+                            // 保留（Clash Mi Loopback.yaml 同样把 tun 网段写进
+                            // inet4-route-address）。
+                            var included = self.loopbackV4Routes.map {
                                 NEIPv4Route(destinationAddress: $0.address, subnetMask: $0.mask)
                             }
+                            for address in v4.addresses
+                            where !included.contains(where: { $0.destinationAddress == address }) {
+                                included.append(NEIPv4Route(
+                                    destinationAddress: address,
+                                    subnetMask: ClashTunnelRouteShaping.v4HostMask
+                                ))
+                            }
+                            v4.includedRoutes = included
                             v4.excludedRoutes = [NEIPv4Route.default()]
+                            shrinkRoutes = included.map {
+                                "\($0.destinationAddress)/\($0.destinationSubnetMask)"
+                            }
                         }
                         ClashLogStore.shared.append(
-                            "tun: no physical path, shrinking tunnel to loopback only",
+                            "tun: no physical path, shrinking tunnel to loopback only routes=\(shrinkRoutes.joined(separator: ","))",
                             stream: .app, level: .warning
                         )
                     }
