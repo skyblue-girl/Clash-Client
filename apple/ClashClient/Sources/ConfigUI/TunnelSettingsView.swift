@@ -203,6 +203,15 @@ struct TunnelSettingsView: View {
                         Label("Add Loopback Address", systemImage: "plus.circle.fill")
                     }
                     .accessibilityIdentifier("tunnel.loopbackAddress.add")
+                    Stepper(value: holdSecondsBinding, in: 0...600, step: 5) {
+                        HStack {
+                            Text("Airplane Hold Seconds")
+                            Spacer()
+                            Text("\(applying.draft.shrinkHoldSeconds)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("tunnel.shrinkHoldSeconds")
                 }
             } header: {
                 Text("Enable Loopback")
@@ -232,6 +241,13 @@ struct TunnelSettingsView: View {
                                [set.module, ClashCopy.string(for: .copy(set.isOn ? "On" : "Off"), locale: locale)]))
                 .accessibilityIdentifier("tunnel.module-note.\(key.rawValue)")
         }
+    }
+
+    private var holdSecondsBinding: Binding<Int> {
+        Binding(
+            get: { applying.draft.shrinkHoldSeconds },
+            set: { applying.setHoldSeconds($0) }
+        )
     }
 
     private func addressRowBinding(_ index: Int) -> Binding<String> {
@@ -341,6 +357,15 @@ final class TunnelSettingsApplying: ObservableObject {
         rows.remove(at: index)
         draft.loopbackAddress = rows.joined(separator: ",")
         commitAddress()
+    }
+
+    func setHoldSeconds(_ value: Int) {
+        guard draft.shrinkHoldSeconds != value else { return }
+        draft.shrinkHoldSeconds = value
+        guard !isApplying else { return }
+        error = ""
+        isApplying = true
+        Task { await applyUntilSettled() }
     }
 
     func commitAddress() {
