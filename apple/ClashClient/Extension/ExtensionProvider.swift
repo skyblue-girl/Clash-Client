@@ -263,6 +263,9 @@ final class ExtensionProvider: NSObject {
     /// 在隧道外，蜂窝直连上网 + 回环续签两不误，之后自动恢复代理。
     private var shrinkHoldUntil: TimeInterval = 0
     private var shrinkRestoreTask: Task<Void, Never>?
+    private var shrinkHoldSeconds: Int {
+        ClashTunnelRouteShaping.Switches.read(from: UserDefaults(suiteName: appGroupID)).shrinkHoldSeconds
+    }
     private var appliedInterfaceName: String?
     private var pathReapplyTask: Task<Void, Never>?
      
@@ -834,10 +837,10 @@ final class ExtensionProvider: NSObject {
                 guard appliedShrunkToLoopback else { return }
                 // 保持窗口从关飞行模式（路径恢复）起算，续签时间不被
                 // 飞行模式里等待的时间吃掉。
-                shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + 45
+                shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + TimeInterval(max(0, shrinkHoldSeconds))
                 shrinkRestoreTask?.cancel()
                 shrinkRestoreTask = Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 50_000_000_000)
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, self.shrinkHoldSeconds) + 5) * 1_000_000_000)
                     guard let self, !Task.isCancelled else { return }
                     ClashLogStore.shared.append(
                         "tun: loopback shrink hold over, restoring full tunnel", stream: .app, level: .warning
@@ -1054,7 +1057,7 @@ final class ExtensionProvider: NSObject {
                     self.pathRecoveredSinceApply = false
                     self.appliedShrunkToLoopback = plan.shrunkToLoopback
                     if plan.shrunkToLoopback {
-                        self.shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + 45
+                        self.shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + TimeInterval(max(0, shrinkHoldSeconds))
                     }
                     appliedIPv6 = plan.settings.ipv6Settings != nil
                     appliedAfterInterfaceChange = plan.followsInterfaceChange
