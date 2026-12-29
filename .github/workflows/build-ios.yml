@@ -41,7 +41,9 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version; xcode-select -p; sw_vers
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          curl -sL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp && sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -96,14 +98,14 @@ jobs:
             -scheme ClashiOS -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath .build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=incremental build
       - name: Package unsigned IPA
         run: |
           APP=.build/DerivedData/Build/Products/Release-iphoneos/Clash.app
           [ -d "$APP" ] || APP=$(find .build/DerivedData -name "Clash.app" -type d | head -1)
           echo "app: $APP"
           mkdir -p Payload && cp -R "$APP" Payload/
-          zip -r Clash-1.0.22-257-airplane-unsigned.ipa Payload
+          zip -1 -r Clash-1.0.22-257-airplane-unsigned.ipa Payload
       - name: Save bootstrap cache
         if: always() && steps.cache-build.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
