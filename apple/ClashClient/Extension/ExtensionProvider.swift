@@ -832,6 +832,9 @@ final class ExtensionProvider: NSObject {
         if correction.pathReady {
             withStateLock {
                 guard appliedShrunkToLoopback else { return }
+                // 保持窗口从关飞行模式（路径恢复）起算，续签时间不被
+                // 飞行模式里等待的时间吃掉。
+                shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + 45
                 shrinkRestoreTask?.cancel()
                 shrinkRestoreTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 50_000_000_000)
