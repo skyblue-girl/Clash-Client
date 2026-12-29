@@ -826,7 +826,13 @@ final class ExtensionProvider: NSObject {
         ) else {
              
              
-            if !correction.pathReady { withStateLock { pathReapplyTask?.cancel() } }
+            if !correction.pathReady {
+                withStateLock {
+                    pathReapplyTask?.cancel()
+                    shrinkRestoreTask?.cancel()
+                    shrinkRestoreTask = nil
+                }
+            }
             return
         }
         scheduleTunnelSettingsFollowingPath(
@@ -834,11 +840,11 @@ final class ExtensionProvider: NSObject {
         )
         if correction.pathReady {
             withStateLock {
-                guard appliedShrunkToLoopback else { return }
+                guard appliedShrunkToLoopback, shrinkRestoreTask == nil else { return }
                 // 保持窗口从关飞行模式（路径恢复）起算，续签时间不被
-                // 飞行模式里等待的时间吃掉。
+                // 飞行模式里等待的时间吃掉。只起算一次：路径事实会反复
+                // 触发，次次重置会让保持永不到期。
                 shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + TimeInterval(max(0, shrinkHoldSeconds))
-                shrinkRestoreTask?.cancel()
                 shrinkRestoreTask = Task { [weak self] in
                     // SideInstaller 续签完没有回调给 Clash，只能看回环流量：
                     // 收缩期间隧道里只有回环包，流量停 10 秒视为续签结束，
@@ -866,6 +872,7 @@ final class ExtensionProvider: NSObject {
                                     : "tun: loopback shrink hold over, restoring full tunnel",
                                 stream: .app, level: .warning
                             )
+                            self.withStateLock { self.shrinkRestoreTask = nil }
                             try? await self.reconcileTunnelSettings(in: generation)
                             return
                         }
@@ -1008,6 +1015,13 @@ final class ExtensionProvider: NSObject {
 #else
                     let shrink = false
 #endif
+                    // 已是收缩形态时不要重应用同样的设置：重应用会让内核
+                    // 关掉全部连接，SideInstaller 已建的回环隧道随之断掉。
+                    if shrink, self.appliedShrunkToLoopback, !dirty,
+                       self.appliedSettingsRevision == self.offeredSettingsRevision {
+                        self.pathReapplyOwed = false
+                        return nil
+                    }
                     if !dirty, !reapplyDue, exclusionsMatch, shrink == self.appliedShrunkToLoopback,
                        self.appliedSettingsRevision == self.offeredSettingsRevision,
                        let current = self.networkSettings,
