@@ -210,7 +210,11 @@ struct TunnelSettingsView: View {
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
+                            .focused($holdSecondsFocused)
                             .onSubmit { commitHoldSeconds() }
+                            .onChange(of: holdSecondsFocused) { focused in
+                                if !focused { commitHoldSeconds() }
+                            }
                     }
                     .accessibilityIdentifier("tunnel.shrinkHoldSeconds")
                 }
@@ -245,6 +249,7 @@ struct TunnelSettingsView: View {
     }
 
     @State private var holdSecondsText: String?
+    @FocusState private var holdSecondsFocused: Bool
 
     private var holdSecondsTextBinding: Binding<String> {
         Binding(
