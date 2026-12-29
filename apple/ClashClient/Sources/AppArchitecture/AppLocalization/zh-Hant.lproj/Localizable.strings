@@ -1510,6 +1510,7 @@
 "Exception behavior" = "例外行為";
 "Exceptions" = "例外";
 "Exclude APNs Route" = "排除 APNs 路由";
+"Airplane Hold Seconds" = "飛航模式保持秒數";
 "Add Loopback Address" = "新增回環位址";
 "Enable Loopback" = "開啟回環";
 "If YES, connections to the loopback address (such as 10.7.0.1) are handed back to this device, so SideInstaller can renew apps while Clash is on, including in Airplane Mode. If NO, no loopback route is installed. Takes effect on the next connection." = "開啟後，發往回環地址（如 10.7.0.1）的連線會回到本機，Clash 開著時 SideInstaller 也能續簽，飛航模式下同樣有效。關閉後不安裝回環路由。下次連線時生效。";
