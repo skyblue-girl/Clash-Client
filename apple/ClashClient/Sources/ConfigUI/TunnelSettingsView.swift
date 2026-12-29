@@ -319,8 +319,8 @@ final class TunnelSettingsApplying: ObservableObject {
 
     var addressRows: [String] {
         let rows = draft.loopbackAddress
-            .split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" })
-            .map(String.init)
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
         return rows.isEmpty ? [""] : rows
     }
 
