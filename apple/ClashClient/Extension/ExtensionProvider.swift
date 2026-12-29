@@ -1031,7 +1031,12 @@ final class ExtensionProvider: NSObject {
                     if !declares { settings.ipv6Settings = nil }
 #endif
                     if shrink {
-                        settings.dnsSettings = nil
+                        // DNS 不撤：保持窗口内 SideInstaller 的 anisette/
+                        // 苹果签名请求直连蜂窝连不上 gsa.apple.com（实测
+                        // 每台 anisette 超时 90 秒）。保留内核 DNS + 把
+                        // fake-ip 网段 198.18.0.0/15 一并收进隧道，签名
+                        // 请求继续走代理；默认路由仍排除，SideInstaller
+                        // 的 dedicated 判定不受影响。
                         settings.ipv6Settings = nil
                         var shrinkRoutes: [String] = []
                         if settings.ipv4Settings != nil {
@@ -1060,9 +1065,12 @@ final class ExtensionProvider: NSObject {
                                     _ in ClashTunnelRouteShaping.v4HostMask
                                 }
                             )
-                            let included = self.loopbackV4Routes.map {
+                            var included = self.loopbackV4Routes.map {
                                 NEIPv4Route(destinationAddress: $0.address, subnetMask: $0.mask)
                             }
+                            included.append(NEIPv4Route(
+                                destinationAddress: "198.18.0.0", subnetMask: "255.254.0.0"
+                            ))
                             v4.includedRoutes = included
                             v4.excludedRoutes = [NEIPv4Route.default()]
                             settings.ipv4Settings = v4
