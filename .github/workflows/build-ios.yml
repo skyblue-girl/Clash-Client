@@ -41,9 +41,7 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version; xcode-select -p; sw_vers
       - name: Install XcodeGen
-        run: |
-          curl -sL https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip -o /tmp/xcodegen.zip
-          unzip -q /tmp/xcodegen.zip -d /tmp && sudo cp /tmp/xcodegen/bin/xcodegen /usr/local/bin/
+        run: brew install xcodegen
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
