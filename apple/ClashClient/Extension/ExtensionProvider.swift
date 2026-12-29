@@ -840,12 +840,36 @@ final class ExtensionProvider: NSObject {
                 shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + TimeInterval(max(0, shrinkHoldSeconds))
                 shrinkRestoreTask?.cancel()
                 shrinkRestoreTask = Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: UInt64(max(0, self.shrinkHoldSeconds) + 5) * 1_000_000_000)
-                    guard let self, !Task.isCancelled else { return }
-                    ClashLogStore.shared.append(
-                        "tun: loopback shrink hold over, restoring full tunnel", stream: .app, level: .warning
-                    )
-                    try? await self.reconcileTunnelSettings(in: generation)
+                    // SideInstaller 续签完没有回调给 Clash，只能看回环流量：
+                    // 收缩期间隧道里只有回环包，流量停 10 秒视为续签结束，
+                    // 提前恢复；配置秒数是上限，兜底。
+                    var lastPackets = self?.currentPacketFlowBridge?.packetsFromSystem ?? 0
+                    var sawTraffic = false
+                    var idleSeconds = 0
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        guard let self, !Task.isCancelled else { return }
+                        let packets = self.currentPacketFlowBridge?.packetsFromSystem ?? lastPackets
+                        if packets != lastPackets {
+                            sawTraffic = true
+                            idleSeconds = 0
+                            lastPackets = packets
+                        } else if sawTraffic {
+                            idleSeconds += 2
+                        }
+                        let holdOver = ProcessInfo.processInfo.systemUptime >= self.withStateLock { self.shrinkHoldUntil }
+                        if holdOver || idleSeconds >= 10 {
+                            self.withStateLock { self.shrinkHoldUntil = 0 }
+                            ClashLogStore.shared.append(
+                                idleSeconds >= 10 && !holdOver
+                                    ? "tun: loopback idle 10s, restoring full tunnel early"
+                                    : "tun: loopback shrink hold over, restoring full tunnel",
+                                stream: .app, level: .warning
+                            )
+                            try? await self.reconcileTunnelSettings(in: generation)
+                            return
+                        }
+                    }
                 }
             }
         }
