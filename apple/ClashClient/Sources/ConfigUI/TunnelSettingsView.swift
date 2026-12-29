@@ -203,13 +203,14 @@ struct TunnelSettingsView: View {
                         Label("Add Loopback Address", systemImage: "plus.circle.fill")
                     }
                     .accessibilityIdentifier("tunnel.loopbackAddress.add")
-                    Stepper(value: holdSecondsBinding, in: 0...600, step: 5) {
-                        HStack {
-                            Text("Airplane Hold Seconds")
-                            Spacer()
-                            Text("\(applying.draft.shrinkHoldSeconds)")
-                                .foregroundStyle(.secondary)
-                        }
+                    HStack {
+                        Text("Airplane Hold Seconds")
+                        Spacer()
+                        TextField("45", text: holdSecondsTextBinding)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 80)
+                            .onSubmit { commitHoldSeconds() }
                     }
                     .accessibilityIdentifier("tunnel.shrinkHoldSeconds")
                 }
@@ -243,11 +244,19 @@ struct TunnelSettingsView: View {
         }
     }
 
-    private var holdSecondsBinding: Binding<Int> {
+    @State private var holdSecondsText: String?
+
+    private var holdSecondsTextBinding: Binding<String> {
         Binding(
-            get: { applying.draft.shrinkHoldSeconds },
-            set: { applying.setHoldSeconds($0) }
+            get: { holdSecondsText ?? String(applying.draft.shrinkHoldSeconds) },
+            set: { holdSecondsText = $0.filter(\.isNumber) }
         )
+    }
+
+    private func commitHoldSeconds() {
+        let value = Int(holdSecondsText ?? "") ?? applying.draft.shrinkHoldSeconds
+        applying.setHoldSeconds(min(3600, max(0, value)))
+        holdSecondsText = nil
     }
 
     private func addressRowBinding(_ index: Int) -> Binding<String> {
