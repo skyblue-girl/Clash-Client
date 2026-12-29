@@ -257,6 +257,12 @@ final class ExtensionProvider: NSObject {
     private var loopbackV4Routes: [(address: String, mask: String)] = []
     /// 当前已应用的设置是否为收缩形态（只剩回环）。
     private var appliedShrunkToLoopback = false
+    /// 收缩后保持到何时（systemUptime）：关飞行模式立刻恢复完整形态会
+    /// 让内核关掉全部连接（含 SideInstaller 已建的回环隧道），续签
+    /// 新连接在完整形态下又进不去。保持收缩 180 秒：期间默认路由
+    /// 在隧道外，蜂窝直连上网 + 回环续签两不误，之后自动恢复代理。
+    private var shrinkHoldUntil: TimeInterval = 0
+    private var shrinkRestoreTask: Task<Void, Never>?
     private var appliedInterfaceName: String?
     private var pathReapplyTask: Task<Void, Never>?
      
@@ -823,6 +829,20 @@ final class ExtensionProvider: NSObject {
         scheduleTunnelSettingsFollowingPath(
             hasIPv6: correction.hasIPv6, interfaceChange: correction.interfaceChange, generation: generation
         )
+        if correction.pathReady {
+            withStateLock {
+                guard appliedShrunkToLoopback else { return }
+                shrinkRestoreTask?.cancel()
+                shrinkRestoreTask = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 185_000_000_000)
+                    guard let self, !Task.isCancelled else { return }
+                    ClashLogStore.shared.append(
+                        "tun: loopback shrink hold over, restoring full tunnel", stream: .app, level: .warning
+                    )
+                    try? await self.reconcileTunnelSettings(in: generation)
+                }
+            }
+        }
     }
 
      
@@ -951,7 +971,10 @@ final class ExtensionProvider: NSObject {
                     // 而存活，SideInstaller 经 10.7.0.1 仍能连上本机；路径恢复
                     // 后 reapplyDue 触发重新应用完整设置恢复代理。
 #if os(iOS)
-                    let shrink = interfaceName == nil && !self.loopbackV4Routes.isEmpty
+                    let shrink = !self.loopbackV4Routes.isEmpty
+                        && (interfaceName == nil
+                            || (self.appliedShrunkToLoopback
+                                && ProcessInfo.processInfo.systemUptime < self.shrinkHoldUntil))
 #else
                     let shrink = false
 #endif
@@ -1027,6 +1050,9 @@ final class ExtensionProvider: NSObject {
                     self.pathReapplyOwed = false
                     self.pathRecoveredSinceApply = false
                     self.appliedShrunkToLoopback = plan.shrunkToLoopback
+                    if plan.shrunkToLoopback {
+                        self.shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + 180
+                    }
                     appliedIPv6 = plan.settings.ipv6Settings != nil
                     appliedAfterInterfaceChange = plan.followsInterfaceChange
 #if os(macOS)
