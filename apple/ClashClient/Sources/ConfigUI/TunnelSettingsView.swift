@@ -215,6 +215,15 @@ struct TunnelSettingsView: View {
                             .onChange(of: holdSecondsFocused) { focused in
                                 if !focused { commitHoldSeconds() }
                             }
+                            .toolbar {
+                                ToolbarItemGroup(placement: .keyboard) {
+                                    Spacer()
+                                    Button("Done") {
+                                        commitHoldSeconds()
+                                        holdSecondsFocused = false
+                                    }
+                                }
+                            }
                     }
                     .accessibilityIdentifier("tunnel.shrinkHoldSeconds")
                 }
