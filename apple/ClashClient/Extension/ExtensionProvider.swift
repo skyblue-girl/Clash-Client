@@ -259,7 +259,7 @@ final class ExtensionProvider: NSObject {
     private var appliedShrunkToLoopback = false
     /// 收缩后保持到何时（systemUptime）：关飞行模式立刻恢复完整形态会
     /// 让内核关掉全部连接（含 SideInstaller 已建的回环隧道），续签
-    /// 新连接在完整形态下又进不去。保持收缩 180 秒：期间默认路由
+    /// 新连接在完整形态下又进不去。保持收缩 90 秒：期间默认路由
     /// 在隧道外，蜂窝直连上网 + 回环续签两不误，之后自动恢复代理。
     private var shrinkHoldUntil: TimeInterval = 0
     private var shrinkRestoreTask: Task<Void, Never>?
@@ -834,7 +834,7 @@ final class ExtensionProvider: NSObject {
                 guard appliedShrunkToLoopback else { return }
                 shrinkRestoreTask?.cancel()
                 shrinkRestoreTask = Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 185_000_000_000)
+                    try? await Task.sleep(nanoseconds: 95_000_000_000)
                     guard let self, !Task.isCancelled else { return }
                     ClashLogStore.shared.append(
                         "tun: loopback shrink hold over, restoring full tunnel", stream: .app, level: .warning
@@ -1051,7 +1051,7 @@ final class ExtensionProvider: NSObject {
                     self.pathRecoveredSinceApply = false
                     self.appliedShrunkToLoopback = plan.shrunkToLoopback
                     if plan.shrunkToLoopback {
-                        self.shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + 180
+                        self.shrinkHoldUntil = ProcessInfo.processInfo.systemUptime + 90
                     }
                     appliedIPv6 = plan.settings.ipv6Settings != nil
                     appliedAfterInterfaceChange = plan.followsInterfaceChange
