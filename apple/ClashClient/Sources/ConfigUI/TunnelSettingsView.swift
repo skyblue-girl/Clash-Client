@@ -254,7 +254,14 @@ struct TunnelSettingsView: View {
     private var holdSecondsTextBinding: Binding<String> {
         Binding(
             get: { holdSecondsText ?? String(applying.draft.shrinkHoldSeconds) },
-            set: { holdSecondsText = $0.filter(\.isNumber) }
+            set: {
+                holdSecondsText = $0.filter(\.isNumber)
+                // 输入即保存：返回上一页时失焦回调不一定触发，
+                // 只靠失焦会丢值。
+                if let value = Int(holdSecondsText ?? "") {
+                    applying.setHoldSeconds(min(3600, max(0, value)))
+                }
+            }
         )
     }
 
