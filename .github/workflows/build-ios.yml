@@ -40,8 +40,31 @@ jobs:
           ls /Applications | grep -i xcode || true
       - name: Show Xcode version
         run: xcodebuild -version; xcode-select -p; sw_vers
+      - name: Cache XcodeGen binary
+        id: cache-xcodegen
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/xcodegen-bin
+          key: ${{ matrix.pool }}-xcodegen-bin-v1
       - name: Install XcodeGen
-        run: command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+        run: |
+          if [ -x /tmp/xcodegen-bin/xcodegen ]; then
+            echo "/tmp/xcodegen-bin" >> "$GITHUB_PATH"
+            /tmp/xcodegen-bin/xcodegen --version
+          elif command -v xcodegen >/dev/null; then
+            xcodegen --version
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+            mkdir -p /tmp/xcodegen-bin
+            cp "$(command -v xcodegen)" /tmp/xcodegen-bin/xcodegen
+            xcodegen --version
+          fi
+      - name: Save XcodeGen cache
+        if: steps.cache-xcodegen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/xcodegen-bin
+          key: ${{ matrix.pool }}-xcodegen-bin-v1
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
