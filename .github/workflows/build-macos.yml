@@ -110,6 +110,13 @@ jobs:
           source .build/python-env/bin/activate
           python3 -m pip install PyYAML
           python3 scripts/bootstrap.py
+      - name: Build universal core for root TUN service
+        run: |
+          cd .build/dependencies/kernel
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -tags with_gvisor -trimpath -ldflags '-w -s -buildid=' -o /tmp/clash-core-arm64 .
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 GOAMD64=v2 go build -tags with_gvisor -trimpath -ldflags '-w -s -buildid=' -o /tmp/clash-core-amd64 .
+          lipo -create /tmp/clash-core-arm64 /tmp/clash-core-amd64 -output /tmp/clash-core
+          lipo -info /tmp/clash-core
       - name: Configure project (own bundle base, no team)
         run: |
           source .build/python-env/bin/activate
@@ -128,6 +135,10 @@ jobs:
           [ -d "$APP" ] || APP=$(find .build/DerivedData -name "Clash.app" -type d | head -1)
           echo "app: $APP"
           lipo -info "$APP/Contents/MacOS/Clash" || true
+          mkdir -p "$APP/Contents/Helpers"
+          cp /tmp/clash-core "$APP/Contents/Helpers/clash-core"
+          chmod 755 "$APP/Contents/Helpers/clash-core"
+          lipo -info "$APP/Contents/Helpers/clash-core"
           codesign --force --deep --sign - "$APP" || true
           ditto -c -k --keepParent "$APP" Clash-1.0.22-257-macos-universal.zip
           ls -la Clash-1.0.22-257-macos-universal.zip
@@ -166,7 +177,7 @@ jobs:
           IPA=Clash-1.0.22-257-macos-universal.zip
           SHA=$(shasum -a 256 "$IPA" | awk '{print $1}')
           TAG=v1.0.22-257-macos
-          NOTES="Clash 1.0.22 (257) fork macOS universal（Intel + Apple Silicon）未签名/ad-hoc 签名 zip，Bundle ID com.feng.clash。SHA-256: $SHA（构建提交 $GITHUB_SHA，池 ${{ matrix.pool }}）。未真机验证；无开发者签名时 Network Extension 隧道可能无法加载，系统代理模式可用。首次打开右键-打开。"
+          NOTES="Clash 1.0.22 (257) fork macOS universal（Intel + Apple Silicon）未签名/ad-hoc 签名 zip，Bundle ID com.feng.clash。SHA-256: $SHA（构建提交 $GITHUB_SHA，池 ${{ matrix.pool }}）。未真机验证；无开发者签名时 Network Extension 隧道无法加载；改用内置 root TUN 服务：更多→VPN→Root TUN Service→Install TUN Service 输管理员密码→Start Root TUN（模块/MITM 与应用内节点切换在此模式不适用）。首次打开右键-打开。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
             gh release edit "$TAG" --notes "$NOTES" || true
