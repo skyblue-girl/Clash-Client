@@ -137,12 +137,12 @@ public final class ClashMacSourceViewerModel: ObservableObject {
                 let taken = Array(batch.prefix(cap - kept))
                 kept += taken.count
                 let full = kept >= cap
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated { self?.take(taken, full: full, generation: generation) }
                 }
                 if full { withUnsafeCurrentTask { $0?.cancel() } }
             }
-            await MainActor.run { self?.finish(generation) }
+            await MainActor.run { [weak self] in self?.finish(generation) }
         }
         searchTask = task
         await task.value
