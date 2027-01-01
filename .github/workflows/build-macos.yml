@@ -1,0 +1,176 @@
+# Build a loopback-preserving Clash iOS app (unsigned IPA) on a GitHub macOS runner.
+# Place at .github/workflows/build-ios.yml in the fork of ProjectClash/Clash-Client.
+# Base: client 58383bd + loopback kept (iOS 1.0.21 build 248), kernel/adapter pinned in Dependencies.lock.json.
+# Bundle base com.feng.clash keeps it distinct from the official App Store app.
+name: Build Clash macOS universal (unsigned)
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/build-macos.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pool: macos-15
+            runner: macos-15
+          - pool: xcode-27
+            runner: xcode-27
+          - pool: macos-26-intel
+            runner: macos-26-intel
+          - pool: macos-26
+            runner: macos-26
+          - pool: macos-15-intel
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          for app in /Applications/Xcode_27.app /Applications/Xcode_26.3.app /Applications/Xcode.app; do
+            if [ -d "$app" ]; then sudo xcode-select -s "$app/Contents/Developer" && break; fi
+          done
+          ls /Applications | grep -i xcode || true
+      - name: Show Xcode version
+        run: xcodebuild -version; xcode-select -p; sw_vers
+      - name: Cache XcodeGen binary
+        id: cache-xcodegen
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/xcodegen-bin
+          key: ${{ matrix.pool }}-xcodegen-bin-v2
+      - name: Install XcodeGen
+        run: |
+          if [ -x /tmp/xcodegen-bin/bin/xcodegen ]; then
+            echo "/tmp/xcodegen-bin/bin" >> "$GITHUB_PATH"
+            /tmp/xcodegen-bin/bin/xcodegen --version
+          elif command -v xcodegen >/dev/null; then
+            xcodegen --version
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+            mkdir -p /tmp/xcodegen-bin
+            cp -R "$(brew --prefix xcodegen)/." /tmp/xcodegen-bin/
+            xcodegen --version
+          fi
+      - name: Save XcodeGen cache
+        if: steps.cache-xcodegen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/xcodegen-bin
+          key: ${{ matrix.pool }}-xcodegen-bin-v2
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      # 缓存：bootstrap 产物（kernel/adapter checkout + Clash.xcframework +
+      # sdk-inventory.json receipt）。bootstrap.py 校验 receipt inventory 与
+      # SDK provenance（sourceRevision/sourceDirty）后 reuse，跳过 make。
+      # python-env 是 venv（绝对路径/架构相关），不缓存，每次重建很便宜。
+      - name: Cache bootstrap (.build)
+        id: cache-build
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .build
+            !.build/python-env
+            !.build/DerivedData
+          key: ${{ matrix.pool }}-build-${{ hashFiles('Dependencies.lock.json', 'scripts/bootstrap.py') }}
+          restore-keys: |
+            ${{ matrix.pool }}-build-
+      - name: Cache Go build/module
+        id: cache-go
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: ${{ matrix.pool }}-go-${{ hashFiles('Dependencies.lock.json') }}
+          restore-keys: |
+            ${{ matrix.pool }}-go-
+      - name: Cache DerivedData
+        id: cache-dd
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/DerivedData
+          key: ${{ matrix.pool }}-macdd-${{ hashFiles('Dependencies.lock.json', 'project.yml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ matrix.pool }}-macdd-${{ hashFiles('Dependencies.lock.json', 'project.yml') }}-
+            ${{ matrix.pool }}-macdd-
+      - name: Bootstrap SDK from pinned kernel source
+        run: |
+          python3 -m venv .build/python-env
+          source .build/python-env/bin/activate
+          python3 -m pip install PyYAML
+          python3 scripts/bootstrap.py
+      - name: Configure project (own bundle base, no team)
+        run: |
+          source .build/python-env/bin/activate
+          python3 scripts/configure.py --bundle-base com.feng.clash
+      - name: Build unsigned macOS app (universal)
+        run: |
+          xcodebuild -project apple/ClashClient/ClashClient.xcodeproj \
+            -scheme ClashmacOS -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath .build/DerivedData \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=incremental build
+      - name: Package macOS app zip
+        run: |
+          APP=.build/DerivedData/Build/Products/Release/Clash.app
+          [ -d "$APP" ] || APP=$(find .build/DerivedData -name "Clash.app" -type d | head -1)
+          echo "app: $APP"
+          lipo -info "$APP/Contents/MacOS/Clash" || true
+          codesign --force --deep --sign - "$APP" || true
+          ditto -c -k --keepParent "$APP" Clash-1.0.22-257-macos-universal.zip
+          ls -la Clash-1.0.22-257-macos-universal.zip
+      - name: Save bootstrap cache
+        if: always() && steps.cache-build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .build
+            !.build/python-env
+            !.build/DerivedData
+          key: ${{ steps.cache-build.outputs.cache-primary-key }}
+      - name: Save Go cache
+        if: always() && steps.cache-go.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.cache-go.outputs.cache-primary-key }}
+      - name: Save DerivedData cache
+        if: always() && steps.cache-dd.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/DerivedData
+          key: ${{ steps.cache-dd.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clash-macos-universal-${{ matrix.pool }}
+          path: Clash-1.0.22-257-macos-universal.zip
+
+      - name: Publish Release with macOS zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IPA=Clash-1.0.22-257-macos-universal.zip
+          SHA=$(shasum -a 256 "$IPA" | awk '{print $1}')
+          TAG=v1.0.22-257-macos
+          NOTES="Clash 1.0.22 (257) fork macOS universal（Intel + Apple Silicon）未签名/ad-hoc 签名 zip，Bundle ID com.feng.clash。SHA-256: $SHA（构建提交 $GITHUB_SHA，池 ${{ matrix.pool }}）。未真机验证；无开发者签名时 Network Extension 隧道可能无法加载，系统代理模式可用。首次打开右键-打开。"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+            gh release edit "$TAG" --notes "$NOTES" || true
+          else
+            gh release create "$TAG" "$IPA" --title "Clash 1.0.22 (257) macOS universal（未签名）" --notes "$NOTES" || \
+              gh release upload "$TAG" "$IPA" --clobber
+          fi
