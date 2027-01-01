@@ -46,7 +46,8 @@ final class ClashMacRootTunController: ObservableObject {
 
     func refresh() async {
         installed = FileManager.default.fileExists(atPath: plistPath)
-        running = installed && (await apiVersion() != nil)
+        let version = await apiVersion()
+        running = installed && version != nil
     }
 
     // MARK: - Install / uninstall (one admin prompt each)
