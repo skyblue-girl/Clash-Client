@@ -136,6 +136,8 @@ struct ClashMacTunnelSettingsView: View {
                 Text("If YES, 17.0.0.0/8 stays outside the tunnel and push.apple.com resolves to its real address, so Apple push notifications reach this Mac directly instead of through the proxy. Takes effect on the next connection.")
             }
 
+            ClashMacRootTunSection()
+
             if !vpn.tunnelSettingsRefusal.isEmpty {
                 Section {
                     ClashStatusMessage(text: .copy(vpn.tunnelSettingsRefusal), kind: .error)
