@@ -593,10 +593,7 @@ targets:
       product: SwiftASN1
     - target: ClashMacCore
       embed: true
-    - target: ClashmacOSExtension
-      embed: true
-    - target: ClashmacOSWidgets
-      embed: true
+    # macOS fork: NE extension and widgets cannot load unsigned; not embedded.
     - sdk: NetworkExtension.framework
     postBuildScripts:
     - name: Embed the terminal helper
