@@ -119,9 +119,19 @@ struct GoldenFlowMoreAdapter: View {
              
              
              
-            omitting: shellLayout == .regularSidebar
-                ? ClashMoreCatalog.regularHubExcludes
-                : [],
+            omitting: {
+                #if os(macOS)
+                // macOS fork: On Demand needs the NE tunnel (cannot load
+                // unsigned); LAN Proxy Share and Core Runtime read from
+                // the extension core. Root TUN replaces them.
+                return ClashMoreCatalog.regularHubExcludes
+                    .union([.more(.onDemand), .utilities(.proxyShare), .utilities(.runtime)])
+                #else
+                return shellLayout == .regularSidebar
+                    ? ClashMoreCatalog.regularHubExcludes
+                    : []
+                #endif
+            }(),
             attentionAction: performAttention(actionID:),
             icon: { symbol in
                 ClashSymbolImage(symbol: symbol)
