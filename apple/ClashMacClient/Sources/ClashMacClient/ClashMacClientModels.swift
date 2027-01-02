@@ -412,8 +412,10 @@ public enum ClashMacSecondaryDestination: Hashable, Sendable {
             .flatMap(\.destinations)
             .compactMap { page -> Self? in
                 switch page {
-                case .utilities(.proxyShare), .utilities(.runtime),
-                     .more(.onDemand), .more(.networkMode):
+                case ClashClientUI.AppleClientDestination.utilities(.proxyShare),
+                     ClashClientUI.AppleClientDestination.utilities(.runtime),
+                     ClashClientUI.AppleClientDestination.more(.onDemand),
+                     ClashClientUI.AppleClientDestination.more(.networkMode):
                     return nil
                 case .utilities(let destination): .utility(destination)
                 case .more(let destination): .more(destination)
