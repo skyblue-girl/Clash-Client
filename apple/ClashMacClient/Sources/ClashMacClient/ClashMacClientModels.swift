@@ -411,12 +411,11 @@ public enum ClashMacSecondaryDestination: Hashable, Sendable {
         + ClashClientUI.ClashMoreCatalog.page
             .flatMap(\.destinations)
             .compactMap { page -> Self? in
-                switch page {
-                case ClashClientUI.AppleClientDestination.utilities(.proxyShare),
-                     ClashClientUI.AppleClientDestination.utilities(.runtime),
-                     ClashClientUI.AppleClientDestination.more(.onDemand),
-                     ClashClientUI.AppleClientDestination.more(.networkMode):
+                if page == .utilities(.proxyShare) || page == .utilities(.runtime)
+                    || page == .more(.onDemand) || page == .more(.networkMode) {
                     return nil
+                }
+                switch page {
                 case .utilities(let destination): .utility(destination)
                 case .more(let destination): .more(destination)
                 default: nil
