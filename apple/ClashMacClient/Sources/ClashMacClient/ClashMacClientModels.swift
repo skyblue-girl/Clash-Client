@@ -396,12 +396,13 @@ public enum ClashMacSecondaryDestination: Hashable, Sendable {
     case utility(ClashUtilityDestination)
     case more(ClashMoreDestination)
 
+    // macOS fork: Active Rules and DNS Query read from the NE extension
+    // core, which cannot load unsigned; removed with On Demand / Mode
+    // by Network / LAN Proxy Share / Core Runtime below.
     public static let all: [Self] = [
         .profiles,
         .proxies,
         .rules,
-        .activeRules,
-        .dnsQuery,
     ]
         + [
             .runtimeConfiguration,
@@ -411,6 +412,9 @@ public enum ClashMacSecondaryDestination: Hashable, Sendable {
             .flatMap(\.destinations)
             .compactMap { page -> Self? in
                 switch page {
+                case .utilities(.proxyShare), .utilities(.runtime),
+                     .more(.onDemand), .more(.networkMode):
+                    return nil
                 case .utilities(let destination): .utility(destination)
                 case .more(let destination): .more(destination)
                 default: nil
