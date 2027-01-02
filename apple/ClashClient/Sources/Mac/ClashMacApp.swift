@@ -324,7 +324,7 @@ struct ClashMacApp: App {
              
              
             .environment(\.clashMacEditorSyntax, model.editorSyntax)
-            .environment(\.externalControllerCore, ExternalControllerCore.mac(vpn: model.vpn, profiles: model.profiles))
+            // macOS fork: external-controller settings removed (root core controller is fixed).
              
              
              
@@ -970,6 +970,16 @@ final class ClashMacMenuBarTrafficFeed: ObservableObject {
         lastRates = (command.traffic.upload, command.traffic.download)
         upLine = ClashMacMenuBarSpeed.up(command.traffic.upload, unit: unit)
         downLine = ClashMacMenuBarSpeed.down(command.traffic.download, unit: unit)
+        ClashMacRootTunController.shared.$traffic
+            .sink { [weak self] traffic in
+                guard let self, ClashMacRootTunController.shared.running else { return }
+                self.lastRates = (traffic.upload, traffic.download)
+                self.offer(
+                    up: ClashMacMenuBarSpeed.up(traffic.upload, unit: self.unit),
+                    down: ClashMacMenuBarSpeed.down(traffic.download, unit: self.unit)
+                )
+            }
+            .store(in: &subscriptions)
         command.$traffic
             .sink { [weak self] traffic in
                 guard let self else { return }
@@ -2472,7 +2482,7 @@ private final class ClashMacSceneModel: ObservableObject {
 
      
     func openModulesPage() {
-        showConfigurationList { $0.configurationCenterPendingModules = true }
+        // macOS fork: modules removed.
     }
 
      
@@ -4681,10 +4691,9 @@ private final class ClashMacSceneModel: ObservableObject {
         actions.backupPage = { AnyView(BackupRestoreView().navigationTitle(Text(clash: .copy("Backup & Restore")))) }
          
          
-        actions.modulesPage = { [weak self] in
-            AnyView(ModulePageHost(model: ModulePageModel.shared, noticePlaces: self?.modulesNoticePlaces))
-        }
-        actions.modulesValue = ModulePageModel.shared.entrySource.entry?.value ?? "Off"
+        // macOS fork: modules/MITM removed (root TUN has no module engine).
+        actions.modulesPage = nil
+        actions.modulesValue = "Off"
          
          
         actions.libraryPage = { [weak self] library in
@@ -7495,7 +7504,7 @@ private final class ClashMacSceneModel: ObservableObject {
         networkQuality = NetworkQualityModel()
         stun = STUNTestModel()
 
-            connections = ConnectionsModel()
+            connections = ConnectionsModel(observationSource: ClashMacRootTunConnectionsTransport.makeSource())
 
         proxyShare = ProxyShareModel()
         profileImports = ProfileImportRouter()
@@ -8198,13 +8207,13 @@ private final class ClashMacSceneModel: ObservableObject {
     private func performMenuPick(group: String, member: String, madeFor: SelectionOperationTarget?) async {
          
          
-        let tried = !nodes.isSwitchingProxy && command.isConnected
+        let tried = !nodes.isSwitchingProxy && (command.isConnected || ClashMacRootTunController.shared.running)
         await nodes.select(group: group, name: member, madeFor: madeFor)
         guard tried else { return }
          
          
          
-        guard ClashSystemVPNPolicy.isActive(vpn.status),
+        guard ClashSystemVPNPolicy.isActive(vpn.status) || ClashMacRootTunController.shared.running,
               nodes.groups.first(where: { $0.name == group })?.holdsSelection(member) == false else { return }
         ClashMacMenuBarFeedback.fail(
              
@@ -8545,15 +8554,20 @@ private final class ClashMacSceneModel: ObservableObject {
          
          
          
+        // macOS fork: the NE tunnel cannot load unsigned; the primary
+        // connect switch drives the root TUN service instead.
         switch intent {
         case .disconnect:
-            vpn.recordReaderWord(.stop)
-            await vpn.stop()
+            await ClashMacRootTunController.shared.stop()
         case .connect, .activateSystemExtension,
              .updateSystemExtension, .installConfiguration:
              
              
              
+            await ClashMacRootTunController.shared.start()
+            rebind()
+            refreshSnapshot()
+            return
             let word = vpn.recordReaderWord(.connect).map { VPNController.StandingWord(generation: $0, required: false) }
              
              
@@ -8687,9 +8701,7 @@ private final class ClashMacSceneModel: ObservableObject {
             handleSystemRoute(route)
             return
         }
-        if ClashMacModuleInstallLink.open(url, request: ModulePageModel.shared.addRequest, pushModulesPage: openModulesPage) {
-            return
-        }
+        // macOS fork: module install links are ignored (no module engine).
          
          
          
@@ -9129,7 +9141,9 @@ private final class ClashMacSceneModel: ObservableObject {
      
      
     private var homeVPNStatus: String {
-        ClashHomeConnectionPresenter.homeStatus(status: vpn.status, isPreparingStart: vpn.isPreparingStart,
+        if ClashMacRootTunController.shared.running { return "connected" }
+        if ClashMacRootTunController.shared.busy { return "connecting" }
+        return ClashHomeConnectionPresenter.homeStatus(status: vpn.status, isPreparingStart: vpn.isPreparingStart,
                                                 systemHasNotAnswered: vpn.startAwaitingSystem)
     }
 
@@ -9250,7 +9264,7 @@ private final class ClashMacSceneModel: ObservableObject {
                             rawValue: mode.rawValue
                         ) ?? .rule
                 ),
-                traffic: trafficSnapshot(command.traffic),
+                traffic: trafficSnapshot(ClashMacRootTunController.shared.running ? ClashMacRootTunController.shared.traffic : command.traffic),
                 proxyGroupCount: homeConfigTally?.proxyGroups ?? 0,
                 proxyCount: homeProxyCount.unit == "proxies" ? (homeProxyCount.value ?? 0) : 0,
                  
@@ -9335,7 +9349,7 @@ private final class ClashMacSceneModel: ObservableObject {
                  
                  
                  
-                modules: ModulePageModel.shared.entrySource.entry,
+                modules: nil,
                 egress: egressSnapshot,
                 lanAddress: lanAddress,
                 isProfileActionInFlight:
@@ -9783,7 +9797,7 @@ private final class ClashMacSceneModel: ObservableObject {
         command.bind(session: vpn.session)
         command.sync(vpnStatus: vpn.status)
         stats.bind(session: vpn.session, command: command)
-        nodes.bind(command: command)
+        nodes.bind(command: ClashMacRootTunCommandProxy(base: command))
         stun.bind(command: command)
         proxyShare.bind(command: command)
          
@@ -10193,6 +10207,16 @@ private final class ClashMacSceneModel: ObservableObject {
          
         nodes.objectWillChange.sink { [weak self] _ in
             self?.sceneRefresh.ask(drawnOnlyThroughSnapshot: true)
+        }
+        .store(in: &cancellables)
+        // macOS fork: root TUN runs the effective (override-applied) profile.
+        ClashMacRootTunController.profileTextProvider = { [weak self] in
+            guard let self, let active = self.profiles.profiles.first(
+                where: { $0.id == self.profiles.activeProfileID }) else { return nil }
+            return await self.profiles.loadEffectiveYAML(for: active)
+        }
+        ClashMacRootTunController.shared.objectWillChange.sink { [weak self] _ in
+            self?.refreshSnapshot()
         }
         .store(in: &cancellables)
         nodes.$isTestingLatency.removeDuplicates().sink { [weak self] testing in self?.proxiesSweep.report(testing) }
@@ -11265,12 +11289,12 @@ extension ClashMacSceneModel {
             self?.pickFromMenu(group: group, member: member)
         }
         actions.currentMember = { [weak self] name in
-            guard let self, self.command.isConnected else { return nil }
+            guard let self, self.command.isConnected || ClashMacRootTunController.shared.running else { return nil }
             return self.nodes.groups.first(where: { $0.name == name })?.now
         }
          
         actions.testGroup = { [weak self] name in
-            guard let self, ClashSystemVPNPolicy.isActive(self.vpn.status),
+            guard let self, ClashSystemVPNPolicy.isActive(self.vpn.status) || ClashMacRootTunController.shared.running,
                   let group = self.nodes.groups.first(where: { $0.name == name }) else { return false }
             Task { await self.nodes.test(group: group) }
             return true
